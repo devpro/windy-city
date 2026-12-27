@@ -1,0 +1,30 @@
+name: CI
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# purpose: Continuous Integration pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+concurrency:
+  group: "${{ github.ref }}-ci"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  markup-lint:
+    name: Markup
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-markup-lint.yml@1aff051c0cb2a678cd2e05146f1cf38aca084f5d
+
+  code-quality:
+    name: Code
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-dotnet-quality.yml@1aff051c0cb2a678cd2e05146f1cf38aca084f5d
+    with:
+      dotnet-test-args: "--report-xunit-trx --coverage --coverage-output-format cobertura"
