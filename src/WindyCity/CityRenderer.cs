@@ -46,7 +46,7 @@ public sealed class CityRenderer : IDisposable
     private readonly Dictionary<string, Vector3> _balances = [];
     private readonly List<Mesh> _solids;
     private readonly Dictionary<WallMaterial, List<Mesh>> _walls;
-    private readonly List<Mesh> _leaves;
+    private readonly SceneryView _scenery;
     private readonly List<Mesh> _fences;
     private readonly List<Mesh> _barriers;
     private readonly List<Mesh> _barrierParts;
@@ -85,8 +85,7 @@ public sealed class CityRenderer : IDisposable
         }
 
         _images["lamps"] = Images.PaintLamps(device, city.Lamps, city.Houses, city.Trees, CityBuilder.Border.Low, CityBuilder.Border.High);
-        _images["leaves"] = Images.PaintLeaves(device);
-        (_solids, _leaves, _grass) = (city.Solids.Build(device), city.Leaves.Build(device), city.Grass.Build(device));
+        (_solids, _grass) = (city.Solids.Build(device), city.Grass.Build(device));
         _lots = city.Lots.Build(device);
         (_roads, _track, _decks) = (city.Roads.Build(device), city.Track.Build(device), city.Decks.Build(device));
         (_kerbs, _kerbTops) = (city.Kerbs.Build(device), city.KerbTops.Build(device));
@@ -95,6 +94,7 @@ public sealed class CityRenderer : IDisposable
         var white = new Texture2D(device, 1, 1);
         white.SetData([Color.White]);
         _images["white"] = white;
+        _scenery = new SceneryView(device, assets, city.Scenery, white);
         _props = [.. city.Props.Groups.Select((group, i) =>
         {
             var image = group.Image is null ? white : _images[$"prop {i}"] = Images.Load(device, group.Image);
@@ -253,6 +253,7 @@ public sealed class CityRenderer : IDisposable
         }
 
         Draw("City", See(_solids), Matrix.Identity);
+        _scenery.DrawFar(eye, box => frustum.Intersects(box), meshes => Draw("City", meshes, Matrix.Identity));
         foreach (var world in _train.Where(world => frustum.Intersects(new BoundingSphere(world.Translation, 10))))
         {
             Draw("City", _trainCar, world);
@@ -273,8 +274,7 @@ public sealed class CityRenderer : IDisposable
             lifeView?.Draw(_effect, life, ground, frustum, _images["white"]);
         }
 
-        _effect.Parameters["ColorMap"].SetValue(_images["leaves"]);
-        Draw("Leaves", See(_leaves), Matrix.Identity);
+        _scenery.Draw(_effect, eye, frustum);
         // draws the fence after what is seen through it
         _device.BlendState = BlendState.AlphaBlend;
         _device.DepthStencilState = DepthStencilState.DepthRead;
@@ -304,11 +304,12 @@ public sealed class CityRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (var mesh in new[] { _solids, _leaves, _fences, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
+        foreach (var mesh in new[] { _solids, _fences, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
         {
             mesh.Dispose();
         }
 
+        _scenery.Dispose();
         // leaves the images of the models, because the cars of the player go on with them in another city
         foreach (var image in _images.Values.Where(image => !Images.IsShared(image)))
         {
@@ -407,8 +408,7 @@ public sealed class CityRenderer : IDisposable
             lifeView?.DrawDepth(_effect, life, focus, frustum);
         }
 
-        _effect.Parameters["ColorMap"].SetValue(_images["leaves"]);
-        Draw("LeafDepth", _leaves.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+        _scenery.DrawDepth(_effect, new Vector3(focus.X, 0, focus.Y), frustum, map == _farMap);
     }
 
     private static float GetDistance(BoundingBox box, Vector3 place)

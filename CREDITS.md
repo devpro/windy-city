@@ -32,12 +32,30 @@ and the [small shops](https://sketchfab.com/3d-models/midcity-buildings-set-low-
 Two more sets of [Chicago](https://sketchfab.com/3d-models/chicago-buildings-950b3d8a998c41ecb06e6ba85da3e1f6)
 [buildings](https://sketchfab.com/3d-models/realistic-chicago-buildings-c4a3993ef1e84e6d9d5a15c78da88aae) are made by [99.Miles](https://sketchfab.com/Mazen220).
 
+The [corner shops](https://sketchfab.com/3d-models/brooklyn-street-twin-buildings-low-poly-4038dd25616d420989b11c65a57fd35b) are made by [B0rn2D13](https://sketchfab.com/B0rn2D13),
+and the [brick houses](https://sketchfab.com/3d-models/low-poly-residential-buildings-302766f5645a41ed8c6b9c35c2020687) by [Arsen Ismailov](https://sketchfab.com/fdgasd7).
+
+What stands in the streets is made by:
+
+- [Linden tree](https://sketchfab.com/3d-models/linden-tree-c0c3aa73cc9945d2a36c01a0d8d6d4bb): [Georgeous](https://sketchfab.com/intice184)
+- [Real Tree Models](https://sketchfab.com/3d-models/real-tree-models-251236ab35764ac9bed017691bac17ea): [fadiyasotodeh](https://sketchfab.com/fadiyasotodeh)
+- [Chicago IL street light 3](https://sketchfab.com/3d-models/chicago-il-street-light-3-9e7bd8d5eb144df692175d6aeb7bf879): [Streetlights & ETC](https://sketchfab.com/daffyxxcoolxx)
+- [American Traffic Light](https://sketchfab.com/3d-models/american-traffic-light-525722b75cca448ea57df110a9d5df84): [louis-muir](https://sketchfab.com/louir-muir)
+- [Bus Stop Shelter](https://sketchfab.com/3d-models/bus-stop-shelter-bca23ba2d6794c4aab20c9a3d6e01b6a): [R3indeer](https://sketchfab.com/R3indeer)
+- [Fire Hydrant](https://sketchfab.com/3d-models/fire-hydrant-low-poly-069176742f1c4b7f8f57aaa86c53f0d5): [Berk Gedik](https://sketchfab.com/berkgedik)
+- [US Mailbox](https://sketchfab.com/3d-models/us-mailbox-3376b03ebf1d45ea99fbb6ff350489da): [Yaroslav Dubovikov](https://sketchfab.com/yrdoes)
+- [PBR Street Props Pack](https://sketchfab.com/3d-models/pbr-street-props-pack-game-ready-8013d8e6af4645d1a7c3d5b24054bfc8): [MadeByYeshe](https://sketchfab.com/MadeByYeshe)
+
+These ten models are changed: they have fewer triangles, smaller images and other colors, and some parts are left out.
+
 All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The game gives another paint to the cars without a livery.
 
 The people are made by [Quaternius](https://quaternius.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):
 [Man](https://poly.pizza/m/HMnuH5geEG), [Man in Suit](https://poly.pizza/m/mQnGoME1ez), [Woman Casual](https://poly.pizza/m/jpKRgGDxhk),
 [Woman in Dress](https://poly.pizza/m/zMyPlQXBzq), [Woman](https://poly.pizza/m/AQsd9ngvKU) and [Woman in Tank Top](https://poly.pizza/m/XqzeZGB7iU).
+
+The letters of the signs are the font [Overpass](https://github.com/RedHatOfficial/Overpass), under the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 The images of the ground and the walls come from [Poly Haven](https://polyhaven.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 

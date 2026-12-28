@@ -21,6 +21,16 @@ public sealed class BuildingKitTest
     }
 
     [Fact]
+    public void SameModel_IsNeverSeenTwiceInARow()
+    {
+        var kit = new BuildingKit(Path.Combine(AppContext.BaseDirectory, "Assets/Buildings"));
+        var props = new PropBuilder();
+        // stands for a row of houses with the same size, where one model fits better than all the others
+        var names = Enumerable.Range(0, 5).Select(i => kit.TryPlace(props, new Building(null, 14.8f, 0, null, null, [new(i * 13, 0), new((i * 13) + 12.9f, 0), new((i * 13) + 12.9f, 21.6f), new(i * 13, 21.6f)]), new((i * 13) + 6, 40)) ? kit.LastModel : null).OfType<string>().ToArray();
+        names.Should().HaveCountGreaterThan(2).And.OnlyHaveUniqueItems();
+    }
+
+    [Fact]
     public void ModelsOfTheCity_KeepTheirFloorsAtTheHeightOfAPerson()
     {
         var map = CityMap.Load(Path.Combine(AppContext.BaseDirectory, "Assets/City/chicago.json"));

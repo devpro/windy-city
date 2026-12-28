@@ -47,6 +47,17 @@ public sealed class MeshBuilder(float cell = 200)
     private readonly Dictionary<Point, (List<CityVertex> Vertices, List<int> Indices)> _cells = [];
 
     /// <summary>
+    /// Gets or sets the place that chooses the square of all that is added, or null when each shape chooses its own.
+    /// A tree needs it, because its two forms, near and far, must be in the same square.
+    /// </summary>
+    public Vector3? Anchor { get; set; }
+
+    /// <summary>
+    /// Gets the squares that hold a shape.
+    /// </summary>
+    public IEnumerable<Point> Squares => _cells.Keys;
+
+    /// <summary>
     /// Makes the style of a plain surface.
     /// </summary>
     public static Vector4 Plain(float roughness = 0.85f, float metal = 0, float glow = 0)
@@ -81,12 +92,20 @@ public sealed class MeshBuilder(float cell = 200)
     /// </summary>
     public void Add(ModelPart part, Matrix world, Color color, Vector4 style)
     {
+        Add(part, world, _ => color, style);
+    }
+
+    /// <summary>
+    /// Adds a part of a model whose corners have a color each.
+    /// </summary>
+    public void Add(ModelPart part, Matrix world, Func<ModelVertex, Color> getColor, Vector4 style)
+    {
         var (vertices, indices) = GetCell(Vector3.Transform(part.Vertices[0].Position, world));
         var first = vertices.Count;
         // turns the normals without the stretch, which would lean them
         var turn = Matrix.Transpose(Matrix.Invert(world));
         vertices.AddRange(part.Vertices.Select(vertex => new CityVertex(
-            Vector3.Transform(vertex.Position, world), Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, turn)), vertex.TextureCoordinate, color, style)));
+            Vector3.Transform(vertex.Position, world), Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, turn)), vertex.TextureCoordinate, getColor(vertex), style)));
         indices.AddRange(part.Indices.Select(index => first + index));
     }
 
@@ -177,24 +196,39 @@ public sealed class MeshBuilder(float cell = 200)
         }
     }
 
+    /// <summary>
+    /// Finds the square that holds a place.
+    /// </summary>
+    public static Point GetSquare(Vector3 place, float size)
+    {
+        return new Point((int)MathF.Floor(place.X / size), (int)MathF.Floor(place.Z / size));
+    }
+
     public List<Mesh> Build(GraphicsDevice device)
     {
-        return
-        [
-            .. _cells.Values.Where(part => part.Indices.Count > 0).Select(part =>
-            {
-                var vertices = new VertexBuffer(device, typeof(CityVertex), part.Vertices.Count, BufferUsage.WriteOnly);
-                var indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, part.Indices.Count, BufferUsage.WriteOnly);
-                vertices.SetData(part.Vertices.ToArray());
-                indices.SetData(part.Indices.ToArray());
-                return new Mesh(vertices, indices, BoundingBox.CreateFromPoints(part.Vertices.Select(vertex => vertex.Position)));
-            })
-        ];
+        return [.. BuildSquares(device).Values];
+    }
+
+    /// <summary>
+    /// Makes one mesh for each square that is not empty.
+    /// </summary>
+    public Dictionary<Point, Mesh> BuildSquares(GraphicsDevice device)
+    {
+        return _cells.Where(cell => cell.Value.Indices.Count > 0).ToDictionary(cell => cell.Key, cell =>
+        {
+            var part = cell.Value;
+            var vertices = new VertexBuffer(device, typeof(CityVertex), part.Vertices.Count, BufferUsage.WriteOnly);
+            var indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, part.Indices.Count, BufferUsage.WriteOnly);
+            vertices.SetData(part.Vertices.ToArray());
+            indices.SetData(part.Indices.ToArray());
+            return new Mesh(vertices, indices, BoundingBox.CreateFromPoints(part.Vertices.Select(vertex => vertex.Position)));
+        });
     }
 
     private (List<CityVertex> Vertices, List<int> Indices) GetCell(Vector3 place)
     {
-        var key = new Point((int)MathF.Floor(place.X / cell), (int)MathF.Floor(place.Z / cell));
+        place = Anchor ?? place;
+        var key = GetSquare(place, cell);
         if (!_cells.TryGetValue(key, out var found))
         {
             _cells[key] = found = ([], []);

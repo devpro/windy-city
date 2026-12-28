@@ -15,10 +15,18 @@ public sealed class BuildingKit
     private const float SmallestScale = 0.75f;
     private const float LargestScale = 1.4f;
 
-    private static readonly string[] s_names = ["Building", "Downtown", "Brownstone", "MidCity"];
+    // is the least distance between two houses of the same model, so that nobody sees both at once, in meters
+    private const float Apart = 90;
+
+    private static readonly string[] s_names = ["Building", "Downtown", "Brownstone", "MidCity", "Residential", "Corner"];
 
     private readonly List<House> _houses = [];
-    private readonly Dictionary<House, int> _uses = [];
+    private readonly Dictionary<House, List<Vector2>> _uses = [];
+
+    /// <summary>
+    /// Gets the name of the model that was placed last.
+    /// </summary>
+    public string? LastModel { get; private set; }
 
     public BuildingKit(string folder)
     {
@@ -27,6 +35,8 @@ public sealed class BuildingKit
         AddSet(Path.Combine(folder, "midcity_buildings_set_-_low_poly_model.glb"));
         AddSet(Path.Combine(folder, "chicago_buildings.glb"));
         AddSet(Path.Combine(folder, "realistic_chicago_buildings.glb"));
+        AddSet(Path.Combine(folder, "low_poly_residential_buildings.glb"));
+        AddSet(Path.Combine(folder, "brooklyn_street_twin_buildings_low_poly.glb"));
     }
 
     /// <summary>
@@ -41,13 +51,14 @@ public sealed class BuildingKit
         }
 
         var found = fit.House;
-        _uses[found] = _uses.GetValueOrDefault(found) + 1;
+        _uses[found] = [.. _uses.GetValueOrDefault(found, []), fit.Center];
+        LastModel = $"{found.File} {found.Parts[0].Name}";
         // the front of a model looks to +Z
         var world = Matrix.CreateTranslation(-found.Foot) * Matrix.CreateScale(fit.Scale)
             * Matrix.CreateRotationY(MathF.Atan2(fit.Front.X, fit.Front.Y)) * Matrix.CreateTranslation(MeshBuilder.At(fit.Center));
         foreach (var part in found.Parts)
         {
-            props.Add(found.File, part, false, found.Model.RestMatrices[part.Node] * world, Vector3.One * 0.92f, MeshBuilder.Plain(0.75f));
+            props.Add(found.File, part, false, found.Model.RestMatrices[part.Node] * world, part.Color * 0.92f, MeshBuilder.Plain(0.75f));
         }
 
         return true;
@@ -63,7 +74,7 @@ public sealed class BuildingKit
 
     private Fit? Find(Building building, Vector2 road)
     {
-        if (IsInPark(building) || building.Base > 0 || building.Height is < 5 or > 112 || FindBox(building.Outline) is not { } box)
+        if (building.Kind != BuildingKind.House || IsInPark(building) || building.Base > 0 || building.Height is < 5 or > 112 || FindBox(building.Outline) is not { } box)
         {
             return null;
         }
@@ -77,7 +88,7 @@ public sealed class BuildingKit
         var wished = new Vector3(width, building.Height, depth);
         // takes another model rather than the same one again, unless it fits much worse
         var best = _houses.Select(house => (House: house, Scale: wished / house.Size, Stretch: GetStretch(wished / house.Size)))
-            .Where(choice => choice.Stretch < LargestStretch && IsNearRealSize(choice.Scale)).OrderBy(choice => choice.Stretch + (0.07f * _uses.GetValueOrDefault(choice.House))).FirstOrDefault();
+            .Where(choice => choice.Stretch < LargestStretch && IsNearRealSize(choice.Scale) && GetUses(choice.House).TrueForAll(place => Vector2.Distance(place, box.Center) > Apart)).OrderBy(choice => choice.Stretch + (0.07f * GetUses(choice.House).Count)).FirstOrDefault();
         return best.House is null ? null : new Fit(best.House, best.Scale, front, box.Center);
     }
 
@@ -120,6 +131,11 @@ public sealed class BuildingKit
         return best;
     }
 
+    private List<Vector2> GetUses(House house)
+    {
+        return _uses.GetValueOrDefault(house, []);
+    }
+
     private static float GetStretch(Vector3 scale)
     {
         return MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z)) / MathF.Min(scale.X, MathF.Min(scale.Y, scale.Z));
@@ -148,7 +164,7 @@ public sealed class BuildingKit
         }
     }
 
-    // finds the node of the whole house, which is the fourth one from the top in each of these files
+    // finds the node of the whole house, which is the fourth one from the top in the large files, and the only one in the others
     private static int FindRoot(GltfModel model, int node)
     {
         var line = new List<int>();

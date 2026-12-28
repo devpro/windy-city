@@ -166,40 +166,6 @@ public static class Images
         return [.. closed.Select(value => 1 - value)];
     }
 
-    /// <summary>
-    /// Paints a bunch of leaves, with holes between them.
-    /// </summary>
-    public static Texture2D PaintLeaves(GraphicsDevice device)
-    {
-        const int size = 256;
-        var random = new Random(5);
-        var pixels = new Color[size * size];
-        for (var leaf = 0; leaf < 330; leaf++)
-        {
-            var angle = random.NextSingle() * MathHelper.TwoPi;
-            var center = new Vector2(size / 2f) + (Car.GetForward(angle) * MathF.Sqrt(random.NextSingle()) * 112);
-            var along = Car.GetForward(random.NextSingle() * MathHelper.TwoPi);
-            var light = 0.55f + (random.NextSingle() * 0.45f);
-            for (var y = -14; y <= 14; y++)
-            {
-                for (var x = -14; x <= 14; x++)
-                {
-                    var offset = new Vector2(x, y);
-                    var (length, width) = (Vector2.Dot(offset, along) / 13, Vector2.Dot(offset, new Vector2(-along.Y, along.X)) / 6);
-                    var place = center + offset;
-                    if ((length * length) + (width * width) < 1 && place.X is >= 0 and < size && place.Y is >= 0 and < size)
-                    {
-                        // darkens the vein in the middle of the leaf
-                        var tone = light * (MathF.Abs(width) < 0.14f ? 0.8f : 1);
-                        pixels[((int)place.Y * size) + (int)place.X] = new Color(tone, tone, tone, 1);
-                    }
-                }
-            }
-        }
-
-        return Create(device, pixels, size);
-    }
-
     private static Texture2D Create(GraphicsDevice device, Color[] pixels, int width)
     {
         var height = pixels.Length / width;

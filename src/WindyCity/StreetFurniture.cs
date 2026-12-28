@@ -17,7 +17,7 @@ public static class StreetFurniture
     /// Goes along both sides of a street.
     /// </summary>
     /// <param name="canStand">Tells if a circle on the pavement is free.</param>
-    public static void AddAlong(Street street, MeshBuilder solids, Obstacles obstacles, Func<Vector2, float, bool> canStand, Random random)
+    public static void AddAlong(Street street, MeshBuilder solids, Scenery scenery, Obstacles obstacles, Func<Vector2, float, bool> canStand, Random random)
     {
         var points = Lines.Resample(street.Points, 17, false);
         var isAvenue = street.Name is { } name && (name.Contains("Michigan", StringComparison.Ordinal) || name.Contains("State Street", StringComparison.Ordinal) || name.Contains("Dock", StringComparison.Ordinal));
@@ -40,16 +40,15 @@ public static class StreetFurniture
                 switch (kind)
                 {
                     case < 0.09f:
-                        AddHydrant(solids, place, ground);
+                        AddHydrant(scenery, place, away, ground);
                         obstacles.AddPost(place, 0.2f);
                         break;
                     case < 0.21f:
-                        AddBin(solids, place, ground);
+                        AddBin(scenery, place, away, ground);
                         obstacles.AddPost(place, 0.35f);
                         break;
                     case < 0.27f:
-                        solids.Beam(At(place, ground + 0.25f), At(place, ground + 1.15f), 0.55f, 0.55f, new Color(38, 66, 118), Plain(0.4f));
-                        solids.Beam(At(place - (way * 0.27f), ground + 1.32f), At(place + (way * 0.27f), ground + 1.32f), 0.42f, 0.2f, new Color(38, 66, 118), Plain(0.4f));
+                        AddMailbox(scenery, place, way, away, ground);
                         obstacles.AddPost(place, 0.4f);
                         break;
                     case < 0.34f:
@@ -62,12 +61,12 @@ public static class StreetFurniture
 
                         break;
                     case < 0.46f:
-                        AddBench(solids, place, way, away, ground);
+                        AddBench(scenery, place, way, away, ground);
                         obstacles.AddPost(place - (way * 0.6f), 0.4f);
                         obstacles.AddPost(place + (way * 0.6f), 0.4f);
                         break;
                     case < 0.49f when street.Width > 10 && canStand(place + (way * 2.4f), 1.4f) && canStand(place - (way * 2.4f), 1.4f):
-                        AddShelter(solids, obstacles, place + (away * 0.5f), way, away, ground);
+                        AddShelter(scenery, obstacles, place + (away * 0.5f), way, away, ground);
                         break;
                     case > 0.5f when isAvenue && canStand(place + (way * 1.6f), 1) && canStand(place - (way * 1.6f), 1):
                         AddFlowers(solids, obstacles, place, way, ground, s_flowers[color % s_flowers.Length], random.Next());
@@ -75,6 +74,19 @@ public static class StreetFurniture
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Adds a box for letters, which is round at the top.
+    /// </summary>
+    public static void AddMailbox(Scenery scenery, Vector2 place, Vector2 way, Vector2 away, float ground)
+    {
+        var blue = new Color(38, 66, 118);
+        scenery.Add(ThingKind.Mailbox, At(place, ground), away, solids =>
+        {
+            solids.Beam(At(place, ground), At(place, ground + 1), 0.6f, 0.55f, blue, Plain(0.5f));
+            solids.Beam(At(place - (way * 0.38f), ground + 1.2f), At(place + (way * 0.38f), ground + 1.2f), 0.42f, 0.22f, blue, Plain(0.5f));
+        });
     }
 
     /// <summary>
@@ -108,56 +120,75 @@ public static class StreetFurniture
         }
     }
 
-    private static void AddHydrant(MeshBuilder solids, Vector2 place, float ground)
+    public static void AddHydrant(Scenery scenery, Vector2 place, Vector2 away, float ground)
     {
         var red = new Color(146, 42, 36);
-        solids.Beam(At(place, ground), At(place, ground + 0.6f), 0.24f, 0.24f, red, Plain(0.5f));
-        solids.Beam(At(place, ground + 0.6f), At(place, ground + 0.74f), 0.16f, 0.16f, red, Plain(0.5f));
-        solids.Beam(At(place - new Vector2(0.21f, 0), ground + 0.52f), At(place + new Vector2(0.21f, 0), ground + 0.52f), 0.13f, 0.13f, new Color(170, 168, 160), Plain(0.4f, 0.3f));
+        scenery.Add(ThingKind.Hydrant, At(place, ground), away, solids =>
+        {
+            solids.Beam(At(place, ground), At(place, ground + 0.7f), 0.24f, 0.24f, red, Plain(0.5f));
+            solids.Beam(At(place, ground + 0.7f), At(place, ground + 0.86f), 0.16f, 0.16f, red, Plain(0.5f));
+        });
     }
 
-    private static void AddBin(MeshBuilder solids, Vector2 place, float ground)
+    public static void AddBin(Scenery scenery, Vector2 place, Vector2 away, float ground)
     {
-        solids.Beam(At(place, ground), At(place, ground + 0.95f), 0.55f, 0.55f, s_iron, Plain(0.6f));
-        solids.Beam(At(place, ground + 0.95f), At(place, ground + 1.05f), 0.62f, 0.62f, new Color(62, 66, 66), Plain(0.4f, 0.3f));
+        scenery.Add(ThingKind.Bin, At(place, ground), away, solids => solids.Beam(At(place, ground), At(place, ground + 0.96f), 0.55f, 0.55f, s_iron, Plain(0.6f)));
     }
 
-    private static void AddBench(MeshBuilder solids, Vector2 place, Vector2 way, Vector2 away, float ground)
+    public static void AddBench(Scenery scenery, Vector2 place, Vector2 way, Vector2 away, float ground)
     {
-        var (from, to) = (place - (way * 0.9f), place + (way * 0.9f));
-        for (var i = 0; i < 3; i++)
+        var (from, to) = (place - (way * 0.88f), place + (way * 0.88f));
+        // turns its back to the road
+        scenery.Add(ThingKind.Bench, At(place, ground), away, solids =>
         {
-            var across = away * ((i - 1) * 0.16f);
-            solids.Beam(At(from + across, ground + 0.48f), At(to + across, ground + 0.48f), 0.13f, 0.05f, s_wood, Plain());
-        }
+            solids.Beam(At(from, ground + 0.62f), At(to, ground + 0.62f), 0.5f, 0.07f, s_wood, Plain());
+            solids.Beam(At(from - (away * 0.32f), ground + 1.15f), At(to - (away * 0.32f), ground + 1.15f), 0.05f, 0.5f, s_wood, Plain());
+            foreach (var end in new[] { from + (way * 0.2f), to - (way * 0.2f) })
+            {
+                solids.Beam(At(end, ground), At(end, ground + 0.6f), 0.09f, 0.09f, s_iron, Plain(0.5f, 0.3f));
+            }
+        });
+    }
 
-        foreach (var height in new[] { 0.72f, 0.9f })
+    /// <summary>
+    /// Adds a large container for waste, which stands on a parking lot.
+    /// </summary>
+    public static void AddDumpster(Scenery scenery, Obstacles obstacles, Vector2 place, Vector2 front, float ground)
+    {
+        var side = new Vector2(-front.Y, front.X);
+        scenery.Add(ThingKind.Dumpster, At(place, ground), front, solids => solids.Beam(At(place - (side * 1.1f), ground + 1.35f), At(place + (side * 1.1f), ground + 1.35f), 1.35f, 1.35f, new Color(44, 74, 40), Plain(0.6f)));
+        foreach (var part in new[] { -0.6f, 0, 0.6f })
         {
-            // turns its back to the road
-            solids.Beam(At(from - (away * 0.27f), ground + height), At(to - (away * 0.27f), ground + height), 0.05f, 0.13f, s_wood, Plain());
-        }
-
-        foreach (var end in new[] { from + (way * 0.12f), to - (way * 0.12f) })
-        {
-            solids.Beam(At(end - (away * 0.24f), ground), At(end - (away * 0.24f), ground + 0.9f), 0.06f, 0.06f, s_iron, Plain(0.5f, 0.3f));
-            solids.Beam(At(end + (away * 0.2f), ground), At(end + (away * 0.2f), ground + 0.44f), 0.06f, 0.06f, s_iron, Plain(0.5f, 0.3f));
+            obstacles.AddPost(place + (side * part), 0.65f);
         }
     }
 
-    private static void AddShelter(MeshBuilder solids, Obstacles obstacles, Vector2 place, Vector2 way, Vector2 away, float ground)
+    public static void AddShelter(Scenery scenery, Obstacles? obstacles, Vector2 place, Vector2 way, Vector2 away, float ground)
     {
-        var (from, to) = (place - (way * 2), place + (way * 2));
-        foreach (var post in new[] { from - (away * 0.6f), to - (away * 0.6f), from + (away * 0.6f), to + (away * 0.6f) })
+        const float half = 1.5f;
+        var (from, to) = (place - (way * half), place + (way * half));
+        Vector2[] posts = [from - (away * 0.2f), to - (away * 0.2f), from + (away * 0.8f), to + (away * 0.8f)];
+        // opens to the road
+        scenery.Add(ThingKind.Shelter, At(place, ground), -away, solids =>
         {
-            solids.Beam(At(post, ground), At(post, ground + 2.5f), 0.09f, 0.09f, s_iron, Plain(0.5f, 0.3f));
-            obstacles.AddPost(post, 0.1f);
-        }
+            foreach (var post in posts)
+            {
+                solids.Beam(At(post, ground), At(post, ground + 2.3f), 0.09f, 0.09f, s_iron, Plain(0.5f, 0.3f));
+            }
 
-        solids.Beam(At(from - (way * 0.2f), ground + 2.62f), At(to + (way * 0.2f), ground + 2.62f), 1.6f, 0.12f, new Color(92, 98, 100), Plain(0.3f, 0.2f));
-        // closes the side of the houses with a dark pane
-        solids.Beam(At(from + (away * 0.6f), ground + 2.3f), At(to + (away * 0.6f), ground + 2.3f), 0.04f, 1.9f, new Color(56, 66, 72), Plain(0.12f));
-        obstacles.AddWall(from + (away * 0.6f), to + (away * 0.6f));
-        solids.Beam(At(from + (way * 0.6f) + (away * 0.3f), ground + 0.5f), At(to - (way * 0.6f) + (away * 0.3f), ground + 0.5f), 0.35f, 0.06f, s_wood, Plain());
+            solids.Beam(At(from, ground + 2.6f), At(to, ground + 2.6f), 2.3f, 0.16f, new Color(128, 130, 128), Plain(0.6f));
+            // closes the side of the houses
+            solids.Beam(At(from + (away * 0.8f), ground + 2.2f), At(to + (away * 0.8f), ground + 2.2f), 0.05f, 1.7f, new Color(38, 54, 52), Plain(0.6f));
+        });
+        if (obstacles is not null)
+        {
+            foreach (var post in posts)
+            {
+                obstacles.AddPost(post, 0.1f);
+            }
+
+            obstacles.AddWall(from + (away * 0.8f), to + (away * 0.8f));
+        }
     }
 
     private static void AddFlowers(MeshBuilder solids, Obstacles obstacles, Vector2 place, Vector2 way, float ground, Color color, int seed)

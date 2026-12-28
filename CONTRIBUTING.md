@@ -22,7 +22,7 @@ Option                | Effect
 ## Code
 
 File                                             | Role
--------------------------------------------------|-------------------------------------------------------------------------------
+-------------------------------------------------|----------------------------------------------------------------------------------------------------------------
 `Track.cs`                                       | Lists the races, with the bends of each lap
 `Circuit.cs`                                     | Holds the lap, its walls, and the fast line
 `Car.cs`, `CarSpec.cs`                           | Move the car from the forces of its tyres
@@ -51,6 +51,9 @@ File                                             | Role
 `NavyPier.cs`, `StreetFurniture.cs`              | Build the pier with its wheel, and the small things on the pavements and roofs
 `Landmarks.cs`                                   | Builds the statues and the signs of the famous places
 `BuildingKit.cs`, `PropBuilder.cs`               | Put models on the houses of the map, and park cars
+`Scenery.cs`, `SceneryView.cs`                   | Hold and draw the trees, the lamps and the objects of the streets, near with a model and far with a simple form
+`SmallBuildings.cs`                              | Builds what is no house: kiosks, shelters, statues, stations and air vents
+`Signs.cs`                                       | Writes the names of the streets and of the shops
 `EmptyLots.cs`                                   | Finds the empty places of the map, which become parking lots
 `MeshBuilder.cs`, `Images.cs`                    | Join the shapes into blocks, and load the images
 `CityRenderer.cs`, `CarView.cs`, `CarPose.cs`    | Draw the city, the shadows and the cars

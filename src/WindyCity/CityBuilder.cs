@@ -28,6 +28,8 @@ public sealed class CityBuilder
     private static readonly Color s_soil = new(62, 50, 40);
     private static readonly Color[] s_awnings = [new(38, 70, 54), new(108, 36, 40), new(36, 50, 80), new(48, 46, 46), new(140, 112, 72)];
 
+    private static readonly Color[] s_boards = [new(30, 32, 34), new(26, 52, 42), new(96, 28, 32), new(28, 42, 74), new(66, 48, 36), new(44, 44, 48)];
+
     // is the line in the middle of the two tracks, which the columns follow
     private static readonly Vector2[][] s_railway =
     [
@@ -49,6 +51,8 @@ public sealed class CityBuilder
     // is the road that goes on behind the walls of the race, in meters
     private const float TrackMargin = 0.6f;
 
+    // is the size of the squares in which the trees change their form, in meters
+
     // is the center of the city between the railway and the river, where an empty place is a plaza and no parking lot
     private static readonly (Vector2 Low, Vector2 High) s_loop = (new(-600, -800), new(260, 260));
 
@@ -59,14 +63,19 @@ public sealed class CityBuilder
     private readonly BoundingBox[] _waterBoxes;
     private readonly ILookup<Point, (Vector2 Point, float Half)> _roads;
     private readonly ILookup<Point, Vector2[]> _houses;
+    private readonly ILookup<Point, Vector2> _trees;
+    private readonly Signs? _signs;
+    private readonly ILookup<Point, Vector2> _lamps;
 
     /// <param name="assets">The folder with the models, or null for a city without them.</param>
     public CityBuilder(CityMap map, Circuit circuit, Random random, string? assets = null)
     {
         (_map, _circuit, _random) = (map, circuit, random);
+        Scenery = new Scenery(assets);
         _avenue = [.. Enumerable.Range(0, circuit.Count).Where(i => s_avenues.Contains(circuit.GetStreet(i)))];
         _roads = map.Streets.SelectMany(street => Lines.Resample(street.Points, 6, false).Select(point => (Point: point, Half: street.Width / 2))).ToLookup(road => GetKey(road.Point));
         _houses = map.Buildings.SelectMany(building => GetHouseKeys(building.Outline).Select(key => (Key: key, building.Outline))).ToLookup(house => house.Key, house => house.Outline);
+        (_trees, _lamps) = (map.Trees.ToLookup(GetKey), map.Lamps.ToLookup(GetKey));
         // leaves out the fountains, which are no hole in the ground
         Water = [.. map.Water.Where(ring => MathF.Abs(Polygon.GetArea(ring)) > 4000)];
         _waterBoxes = [.. Water.Select(ring => BoundingBox.CreateFromPoints(ring.Select(point => new Vector3(point, 0))))];
@@ -83,6 +92,7 @@ public sealed class CityBuilder
             Pavement.AddRoad(circuit.GetCenter(i), circuit.GetCenter(i + 1), circuit.GetHalfWidth(i) + TrackMargin, circuit.GetHalfWidth(i + 1) + TrackMargin);
         }
 
+        _signs = assets is null ? null : new Signs(Props, File.ReadAllBytes(Path.Combine(assets, "Signs/letters.png")));
         AddBuildings(assets is null ? null : new BuildingKit(Path.Combine(assets, "Buildings")));
         AddHancock();
         AddSuburbs();
@@ -109,8 +119,10 @@ public sealed class CityBuilder
         Landmarks.Build(this);
         AddBanks();
         AddBorder();
+        AddMapLamps();
         AddStreetLamps();
         AddTrees();
+        AddMapFurniture();
         AddFurniture();
         AddStreetTrees();
         foreach (var park in map.Parks)
@@ -205,7 +217,10 @@ public sealed class CityBuilder
 
     public PropBuilder Props { get; } = new();
 
-    public MeshBuilder Leaves { get; } = new();
+    /// <summary>
+    /// Gets the trees, the lamps and the other objects of the streets.
+    /// </summary>
+    public Scenery Scenery { get; }
 
     public MeshBuilder Fences { get; } = new();
 
@@ -327,7 +342,14 @@ public sealed class CityBuilder
                 continue;
             }
 
-            drawn.Add(building);
+            if (building.Kind == BuildingKind.House)
+            {
+                drawn.Add(building);
+            }
+            else
+            {
+                AddSmallBuilding(building, streets);
+            }
         }
 
         var shared = new SharedWalls([.. drawn.Select(building => new Block(building.Outline, building.Base, building.Height))]);
@@ -338,6 +360,85 @@ public sealed class CityBuilder
             var facade = Facades.Choose(building, random);
             AddBlock(building.Outline, building.Base, building.Height, facade, random, (from, to, low, high) => shared.GetPieces(number, from, to, low, high));
         }
+
+        AddShopSigns([.. drawn.Where(building => building.Base == 0 && building.Height > 6 && !BuildingKit.IsInPark(building))]);
+    }
+
+    /// <summary>
+    /// Hangs the names of the shops over their windows, on the wall that looks to a road.
+    /// </summary>
+    private void AddShopSigns(Building[] houses)
+    {
+        if (_signs is null)
+        {
+            return;
+        }
+
+        const float height = 4.62f;
+        const float size = 0.42f;
+        var boxes = houses.Select(house => (Low: house.Outline.Aggregate(Vector2.Min) - new Vector2(6), High: house.Outline.Aggregate(Vector2.Max) + new Vector2(6))).ToArray();
+        var done = new List<(Vector2 Place, float Half)>();
+        foreach (var shop in _map.Shops)
+        {
+            var name = Signs.Simplify(shop.Name);
+            var half = (Signs.Measure(name, size) / 2) + (size * 0.5f);
+            if (name.Length < 2 || half > 5)
+            {
+                continue;
+            }
+
+            var walls = from i in Enumerable.Range(0, houses.Length)
+                        where shop.Place.X > boxes[i].Low.X && shop.Place.X < boxes[i].High.X && shop.Place.Y > boxes[i].Low.Y && shop.Place.Y < boxes[i].High.Y
+                        let ring = Polygon.GetArea(houses[i].Outline) < 0 ? [.. houses[i].Outline.Reverse()] : houses[i].Outline
+                        from j in Enumerable.Range(0, ring.Length)
+                        let a = ring[j]
+                        let b = ring[(j + 1) % ring.Length]
+                        let length = Vector2.Distance(a, b)
+                        where length > (half * 2) + 0.4f
+                        let way = (b - a) / length
+                        let foot = a + (way * Math.Clamp(Vector2.Dot(shop.Place - a, way), half + 0.2f, length - half - 0.2f))
+                        let gap = Vector2.Distance(foot, shop.Place)
+                        where gap < 25
+                        orderby gap
+                        select (Foot: foot, Way: way, Out: new Vector2(way.Y, -way.X));
+            foreach (var (foot, way, outside) in walls)
+            {
+                // needs a free front, with a road before it
+                var place = foot + (outside * 0.42f);
+                if (FindRoadBeside(foot, 14) is not { } road || Vector2.Dot(Vector2.Normalize(road - foot), outside) < 0.4f
+                    || _houses[GetHouseKey(foot + outside)].Any(outline => Polygon.Contains(outline, foot + (outside * 1.5f)))
+                    || done.Any(other => Vector2.Distance(other.Place, place) < other.Half + half + 0.3f))
+                {
+                    continue;
+                }
+
+                done.Add((place, half));
+                var board = s_boards[name.Sum(letter => letter) % s_boards.Length];
+                _signs.Add(name, At(place, height), -way, size, board, new Color(226, 220, 204), 0.12f);
+                break;
+            }
+        }
+    }
+
+    private void AddSmallBuilding(Building building, Street[] streets)
+    {
+        if (building.Kind == BuildingKind.Bridgehouse)
+        {
+            // is a tower of stone on the downtown bridges, from which each one is opened
+            var height = building.Name!.StartsWith("DuSable", StringComparison.Ordinal) ? 12 : 7.6f;
+            AddBlock(building.Outline, 0, height, new Facade(new Color(172, 164, 146), 3, 3.8f, 0.34f, 0.56f, WallMaterial.Stone), new Random(3));
+            SmallBuildings.AddRoof(Solids, building.Outline, height, 2.2f, new Color(74, 82, 80));
+            return;
+        }
+
+        if (building.Kind == BuildingKind.Monument)
+        {
+            // stops a car at the base of a statue too, because it stands far inside a large outline
+            var middle = building.Outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / building.Outline.Length;
+            Obstacles.AddRing([.. building.Outline.Select(point => Vector2.Lerp(middle, point, SmallBuildings.Pedestal))]);
+        }
+
+        SmallBuildings.Add(Solids, Scenery, building, FindRoad(building.Outline, streets));
     }
 
     /// <summary>
@@ -383,12 +484,14 @@ public sealed class CityBuilder
         }
 
         var walls = Walls[facade.Material];
+        var parapet = height - start > 8 ? 1.2f : 0.2f;
         // hides the shops in the number of the building, which also chooses the windows with light
         var number = random.NextSingle();
-        var hasShops = start == 0 && height > 9 && MathF.Abs(area) > 120;
+        var hasShops = start == 0 && (height > 9 || (height is > 4.4f and < 5.2f)) && MathF.Abs(area) > 120;
+        // fits whole floors into a low house, because half a window under the roof shows at once
+        var floor = start == 0 && height < 30 ? (height - parapet) / MathF.Max(1, MathF.Round((height - parapet) / facade.Floor)) : facade.Floor;
         var wall = facade.Wall * 1f;
         wall.A = (byte)(hasShops ? 140 + (number * 110) : number * 110);
-        var parapet = height - start > 8 ? 1.2f : 0.2f;
         for (var i = 0; i < outline.Count; i++)
         {
             var (a, b) = (outline[i], outline[(i + 1) % outline.Count]);
@@ -402,7 +505,7 @@ public sealed class CityBuilder
             var normal = At(new Vector2(way.Y, -way.X));
             // ends each wall on a whole bay, so that no window is cut
             var bays = MathF.Round(length / facade.Bay);
-            var style = bays < 1 ? Plain() : new Vector4(facade.Bay, facade.Floor, facade.Width, facade.Height);
+            var style = bays < 1 ? Plain() : new Vector4(facade.Bay, floor, facade.Width, facade.Height);
             var stretch = bays < 1 ? 1 : bays * facade.Bay / length;
             foreach (var piece in GetPieces(a, b, start, height - parapet))
             {
@@ -546,6 +649,8 @@ public sealed class CityBuilder
     /// </summary>
     private void AddSuburbs()
     {
+        // leaves the places of the real towers around the map free
+        Vector2[][] towers = [.. _map.Buildings.Select(building => building.Outline).Where(outline => !IsInside(outline[0], -60))];
         for (var x = -2500; x < 1000; x += 95)
         {
             for (var y = -3000; y < 2900; y += 110)
@@ -565,6 +670,11 @@ public sealed class CityBuilder
                 var size = new Vector2(24 + (_random.NextSingle() * 14), isTower ? 24 : 32 + (_random.NextSingle() * 14)) * (isTower ? 0.6f : 1);
                 // moves the row at the north edge back, because Ohio Street passes there
                 var center = new Vector2(x + 47, y + (y == -1570 ? -7 : 55));
+                if (towers.Any(tower => tower.Any(corner => MathF.Abs(corner.X - center.X) < size.X + 6 && MathF.Abs(corner.Y - center.Y) < size.Y + 6) || Polygon.Contains(tower, center)))
+                {
+                    continue;
+                }
+
                 Vector2[] outline = [center - size, center + new Vector2(size.X, -size.Y), center + size, center + new Vector2(-size.X, size.Y)];
                 AddBlock(outline, 0, height, Facades.Choose(new Building(null, height, 0, null, null, outline), _random), _random);
                 if (outline.Any(corner => IsInside(corner, 5)))
@@ -669,18 +779,6 @@ public sealed class CityBuilder
             }
         }
 
-        // stands for the four houses of the DuSable Bridge, from which it is opened
-        foreach (var place in new Vector2[] { new(186, -1050), new(240, -1050), new(190, -1147), new(250, -1147) })
-        {
-            Vector2[] outline = [.. new Vector2[] { new(-4, -4), new(4, -4), new(4, 4), new(-4, 4) }.Select(corner => place + corner)];
-            if (_circuit.GetExcess(place) > 7)
-            {
-                Obstacles.AddRing(outline);
-                AddBlock(outline, 0, 12, new Facade(new Color(172, 164, 146), 4, 5, 0.34f, 0.56f), new Random(3));
-                Solids.Beam(At(place, 12), At(place, 14.4f), 5.4f, 5.4f, new Color(74, 82, 80), Plain(0.6f));
-            }
-        }
-
         var quay = new Color(128, 124, 116);
         foreach (var ring in Water)
         {
@@ -760,18 +858,11 @@ public sealed class CityBuilder
                 continue;
             }
 
-            Obstacles.AddPost(foot, 0.2f);
-            var top = At(foot, 9.2f);
-            Solids.Beam(At(foot), top, 0.2f, 0.2f, s_pole, Plain(0.5f, 0.3f));
-            Solids.Beam(At(foot), At(foot, 1), 0.42f, 0.42f, s_pole, Plain(0.5f, 0.3f));
-            Solids.Beam(top, top - At(right * 2.4f, -0.5f), 0.13f, 0.13f, s_pole, Plain(0.5f, 0.3f));
+            AddStreetLamp(foot, right, 1.12f);
             if (s_avenues.Contains(_circuit.GetStreet(i)))
             {
                 AddBanner(foot, right);
             }
-
-            Lamps.Add(foot - (right * 2.6f));
-            Solids.Beam(top - At(right * 2.2f, -0.5f), top - At(right * 3, -0.5f), 0.36f, 0.16f, new Color(196, 190, 170), Plain(0.4f, 0, 0.35f));
         }
     }
 
@@ -931,8 +1022,27 @@ public sealed class CityBuilder
             foreach (var foot in feet.Where(foot => IsInside(foot, 0) && !IsOnRoad(foot, 0.5f) && IsFree(foot, 1.5f) && Obstacles.FindWayBack(foot, 0.5f) is null).Take(1))
             {
                 AddSignal(foot, forward, center, 4.6f, false);
+                // names the street that crosses, and not the one on which the driver already is
+                if (_signs is not null && FindCrossName(way.Street.Name, forward, center, group.Key.Junction.Radius) is { } name)
+                {
+                    var text = Signs.Simplify(Signs.Shorten(name));
+                    var size = MathF.Min(0.34f, 0.34f * 3.3f / Signs.Measure(text, 0.34f));
+                    _signs.Add(text, At(foot - (right * 2.45f) - (forward * 0.2f), 6.45f), right, size, new Color(22, 92, 62), new Color(236, 238, 234), 0.1f);
+                }
             }
         }
+    }
+
+    /// <summary>
+    /// Finds the name of the widest other street at a crossing.
+    /// </summary>
+    private string? FindCrossName(string? own, Vector2 forward, Vector2 center, float radius)
+    {
+        return _map.Streets.Where(street => street.Name is not null && !Signs.IsSameStreet(street.Name, own) && street.Width > 5
+                && street.Points.Zip(street.Points.Skip(1)).Any(line => line.First != line.Second
+                    // looks at the direction too, because a piece of the own street may have no name
+                    && MathF.Abs(Vector2.Dot(Vector2.Normalize(line.Second - line.First), forward)) < 0.75f && Vector2.Distance(Vector2.Lerp(line.First, line.Second, RoutePlanner.GetShare(line.First, line.Second, center)), center) < radius + 2))
+            .MaxBy(street => street.Width)?.Name;
     }
 
     /// <param name="reach">How far the arm goes over the road.</param>
@@ -947,21 +1057,25 @@ public sealed class CityBuilder
         {
             var head = foot - (right * aside) - (forward * 0.25f);
             var top = aside < 1 ? 4.6f : 6.95f;
-            Solids.Beam(At(head - (right * 0.2f), top), At(head + (right * 0.2f), top), 0.3f, 1.15f, yellow, Plain(0.5f));
-            foreach (var (drop, color) in new[] { (0.2f, new Color(52, 16, 14)), (0.57f, new Color(56, 42, 14)), (0.94f, new Color(14, 44, 30)) })
+            var lens = At(head - (forward * 0.17f), top - 0.2f);
+            Scenery.Add(ThingKind.Signal, lens, -forward, solids =>
             {
-                AddDisc(At(head - (forward * 0.17f), top - drop), 0.14f, color);
-            }
+                solids.Beam(lens - At(right * 0.2f, -0.2f) + At(forward * 0.17f), lens + At(right * 0.2f, 0.2f) + At(forward * 0.17f), 0.3f, 1.15f, yellow, Plain(0.5f));
+                foreach (var (drop, color) in new[] { (0, new Color(52, 16, 14)), (0.37f, new Color(56, 42, 14)), (0.74f, new Color(14, 44, 30)) })
+                {
+                    AddDisc(solids, lens - new Vector3(0, drop, 0), 0.14f, color);
+                }
+            });
 
-            Signals.Add(new Signal(At(head - (forward * 0.17f), top - 0.2f), forward, crossing, isOnTrack));
+            Signals.Add(new Signal(lens, forward, crossing, isOnTrack));
         }
 
-        void AddDisc(Vector3 middle, float radius, Color color)
+        void AddDisc(MeshBuilder solids, Vector3 middle, float radius, Color color)
         {
             for (var i = 0; i < 5; i++)
             {
                 var (a, b, c, d) = (Get(i), Get(i + 1), Get(i + 1 + 5), Get(i + 5));
-                Solids.Quad(a, b, c, d, At(-forward), color, Plain(0.4f));
+                solids.Quad(a, b, c, d, At(-forward), color, Plain(0.4f));
             }
 
             Vector3 Get(int point)
@@ -1011,24 +1125,31 @@ public sealed class CityBuilder
     }
 
     /// <summary>
-    /// Makes parking lots of the empty places outside the center.
+    /// Adds the parking lots of the map, and makes others of the empty places outside the center.
     /// </summary>
     private void AddLots()
     {
         // takes numbers of its own, so that the rest of the city stays as it is
         var random = new Random(23);
-        VehicleKind[] kinds = [
-            VehicleKind.Coupe, VehicleKind.Sedan, VehicleKind.Hatchback, VehicleKind.Mini, VehicleKind.FamilyVan, VehicleKind.Truck, VehicleKind.Saloon, VehicleKind.Saloon, VehicleKind.Estate, VehicleKind.BigCoupe, VehicleKind.Pickup
-        ];
-        const float stall = 2.7f;
-        const float depth = 5.2f;
         const float row = 17;
+        foreach (var lot in _map.Lots.Where(lot => IsInside(lot[0], 0)))
+        {
+            Lots.Flat(lot, 0, Color.White, Vector4.Zero);
+            // leaves the lines and the cars out of a lot that is no rectangle, or too narrow to turn in
+            if (BuildingKit.FindBox(lot) is { } box && MathF.Min(box.Size.X, box.Size.Y) > 12)
+            {
+                var isLong = box.Size.X >= box.Size.Y;
+                AddStalls(box.Center, isLong ? box.Along : box.Across, isLong ? box.Across : box.Along, isLong ? box.Size : new(box.Size.Y, box.Size.X), row, random);
+            }
+        }
+
         var roads = _map.Streets.SelectMany(street => Lines.Resample(street.Points, 6, false).Select(point => (point, (street.Width / 2) + 5)))
             .Concat(Enumerable.Range(0, _circuit.Count).Select(i => (_circuit.GetCenter(i), _circuit.GetHalfWidth(i) + 6)))
             .Concat(_map.Rails.SelectMany(rail => Lines.Resample(rail, 6, false)).Select(point => (point, 9f)))
+            .Concat(_map.Trees.Select(tree => (tree, 2f)))
             .Concat(Tour.Chicago.Select(sight => (sight.Place, sight.Radius)));
-        var paint = new Vector4(0, 3, 0, 0);
-        foreach (var (low, high) in EmptyLots.Find(Border.Low, Border.High, _map.Buildings.Select(building => building.Outline).Concat(_map.Parks).Concat(Water), roads, new(24, row), new(66, 3 * row)))
+        var taken = _map.Buildings.Select(building => building.Outline).Concat(_map.Parks).Concat(_map.Lots).Concat(Water);
+        foreach (var (low, high) in EmptyLots.Find(Border.Low, Border.High, taken, roads, new(24, row), new(66, 3 * row)))
         {
             var middle = (low + high) / 2;
             var isInLoop = middle.X > s_loop.Low.X && middle.X < s_loop.High.X && middle.Y > s_loop.Low.Y && middle.Y < s_loop.High.Y;
@@ -1039,47 +1160,82 @@ public sealed class CityBuilder
             }
 
             Lots.Quad(At(low), At(new Vector2(high.X, low.Y)), At(high), At(new Vector2(low.X, high.Y)), Vector3.Up, Color.White, Vector4.Zero);
-            var rows = (int)((high.Y - low.Y) / row);
-            var count = (int)((high.X - low.X - 2) / stall);
-            var left = middle.X - (count * stall / 2);
-            for (var i = 0; i < rows; i++)
-            {
-                var top = middle.Y + ((i - (rows / 2f)) * row);
-                foreach (var side in new[] { 1, -1 })
-                {
-                    var wall = side > 0 ? top : top + row;
-                    for (var j = 0; j <= count; j++)
-                    {
-                        var x = left + (j * stall);
-                        Lots.Quad(At(new Vector2(x - 0.06f, wall)), At(new Vector2(x + 0.06f, wall)), At(new Vector2(x + 0.06f, wall + (side * depth))), At(new Vector2(x - 0.06f, wall + (side * depth))), Vector3.Up, Color.White, paint);
-                        // draws the numbers first, so that a place that is not free changes nothing after it
-                        var (chance, kind, look, turn) = (random.NextSingle(), kinds[random.Next(kinds.Length)], random.Next(1000), random.NextSingle());
-                        var place = new Vector2(x + (stall / 2), wall + (side * (0.35f + kind.HalfLength)));
-                        if (j == count || chance > 0.58f || Obstacles.FindWayBack(place, 1.2f) is not null || !IsFree(place, 3))
-                        {
-                            continue;
-                        }
+            AddStalls(middle, Vector2.UnitX, Vector2.UnitY, high - low, row, random);
+        }
+    }
 
-                        var forward = new Vector2(0, turn < 0.8f ? -side : side);
-                        Parked.Add(new ParkedCar(kind, look, place, Car.GetHeading(forward), Pavement.Height));
-                        foreach (var part in new[] { -kind.Reach, 0, kind.Reach })
-                        {
-                            Obstacles.AddPost(place + (forward * part), 0.9f);
-                        }
+    /// <summary>
+    /// Paints the lines of a parking lot, and parks cars on some of its places.
+    /// </summary>
+    /// <param name="along">The way along the rows.</param>
+    /// <param name="row">The width of a row, with the way between its two lines of cars.</param>
+    private void AddStalls(Vector2 middle, Vector2 along, Vector2 across, Vector2 size, float row, Random random)
+    {
+        VehicleKind[] kinds = [
+            VehicleKind.Coupe, VehicleKind.Sedan, VehicleKind.Hatchback, VehicleKind.Mini, VehicleKind.FamilyVan, VehicleKind.Truck, VehicleKind.Saloon, VehicleKind.Saloon, VehicleKind.Estate, VehicleKind.BigCoupe, VehicleKind.Pickup
+        ];
+        const float stall = 2.7f;
+        const float depth = 5.2f;
+        var paint = new Vector4(0, 3, 0, 0);
+        var rows = Math.Max(1, (int)(size.Y / row));
+        // brings the two lines of a single row closer in a narrow lot
+        row = MathF.Min(row, size.Y);
+        var count = (int)((size.X - 2) / stall);
+        var left = -count * stall / 2;
+        for (var i = 0; i < rows; i++)
+        {
+            var top = (i - (rows / 2f)) * row;
+            foreach (var side in row < (2 * depth) + 4 ? new[] { 1 } : [1, -1])
+            {
+                var wall = side > 0 ? top : top + row;
+                for (var j = 0; j <= count; j++)
+                {
+                    var x = left + (j * stall);
+                    Lots.Quad(Get(x - 0.06f, wall), Get(x + 0.06f, wall), Get(x + 0.06f, wall + (side * depth)), Get(x - 0.06f, wall + (side * depth)), Vector3.Up, Color.White, paint);
+                    // draws the numbers first, so that a place that is not free changes nothing after it
+                    var (chance, kind, look, turn) = (random.NextSingle(), kinds[random.Next(kinds.Length)], random.Next(1000), random.NextSingle());
+                    var place = GetPlace(x + (stall / 2), wall + (side * (0.35f + kind.HalfLength)));
+                    if (j == count || chance > 0.58f || IsOnRoad(place, 1.5f) || Obstacles.FindWayBack(place, 1.2f) is not null || !IsFree(place, 3))
+                    {
+                        continue;
+                    }
+
+                    var forward = across * (turn < 0.8f ? -side : side);
+                    Parked.Add(new ParkedCar(kind, look, place, Car.GetHeading(forward), Pavement.Height));
+                    foreach (var part in new[] { -kind.Reach, 0, kind.Reach })
+                    {
+                        Obstacles.AddPost(place + (forward * part), 0.9f);
                     }
                 }
-
-                // lights each row from its middle, between the noses of the cars
-                var foot = new Vector2(middle.X, top);
-                if (Obstacles.FindWayBack(foot, 0.2f) is null && IsFree(foot, 3))
-                {
-                    Obstacles.AddPost(foot, 0.2f);
-                    Solids.Beam(At(foot), At(foot, 0.8f), 0.5f, 0.5f, s_concrete, Plain());
-                    Solids.Beam(At(foot), At(foot, 7.6f), 0.18f, 0.18f, s_pole, Plain(0.5f, 0.3f));
-                    Solids.Beam(At(foot - new Vector2(0, 1), 7.7f), At(foot + new Vector2(0, 1), 7.7f), 0.34f, 0.12f, new Color(196, 190, 170), Plain(0.4f, 0, 0.35f));
-                    Lamps.Add(foot);
-                }
             }
+
+            // puts a container for waste at the end of the row, out of the way of the cars
+            var corner = GetPlace((size.X / 2) - 1.3f, top + 1);
+            if (Obstacles.FindWayBack(corner, 1.5f) is null && IsFree(corner, 3) && !IsOnRoad(corner, 1.5f))
+            {
+                StreetFurniture.AddDumpster(Scenery, Obstacles, corner, across, Pavement.Height);
+            }
+
+            // lights each row from its middle, between the noses of the cars
+            var foot = GetPlace(0, top);
+            if (Obstacles.FindWayBack(foot, 0.2f) is null && IsFree(foot, 3) && !IsOnRoad(foot, 0.6f) && !HasNear(_lamps, foot, 20))
+            {
+                Obstacles.AddPost(foot, 0.2f);
+                Solids.Beam(At(foot), At(foot, 0.8f), 0.5f, 0.5f, s_concrete, Plain());
+                Solids.Beam(At(foot), At(foot, 7.6f), 0.18f, 0.18f, s_pole, Plain(0.5f, 0.3f));
+                Solids.Beam(At(foot - across, 7.7f), At(foot + across, 7.7f), 0.34f, 0.12f, new Color(196, 190, 170), Plain(0.4f, 0, 0.35f));
+                Lamps.Add(foot);
+            }
+        }
+
+        Vector2 GetPlace(float x, float y)
+        {
+            return middle + (along * x) + (across * y);
+        }
+
+        Vector3 Get(float x, float y)
+        {
+            return At(GetPlace(x, y));
         }
     }
 
@@ -1403,18 +1559,120 @@ public sealed class CityBuilder
                 var way = Vector2.Normalize(points[i + 1] - points[i]);
                 var right = new Vector2(-way.Y, way.X) * (i % 2 == 0 ? 1 : -1);
                 var foot = ((points[i] + points[i + 1]) / 2) + (right * ((street.Width / 2) + 1.1f));
-                if (!IsInside(foot, 0) || IsOnRoad(foot, 0.6f) || !IsFree(foot, 3))
+                if (!IsInside(foot, 0) || IsOnRoad(foot, 0.6f) || !IsFree(foot, 3) || HasNear(_lamps, foot, 30))
                 {
                     continue;
                 }
 
-                Obstacles.AddPost(foot, 0.2f);
-                Solids.Beam(At(foot), At(foot, 8.4f), 0.2f, 0.2f, s_pole, Plain(0.5f, 0.3f));
-                Solids.Beam(At(foot, 8.4f), At(foot - (right * 2.6f), 8.7f), 0.2f, 0.13f, s_pole, Plain(0.5f, 0.3f));
-                Solids.Beam(At(foot - (right * 1.9f), 8.52f), At(foot - (right * 2.7f), 8.62f), 0.34f, 0.12f, new Color(196, 190, 170), Plain(0.4f, 0, 0.35f));
-                Lamps.Add(foot - (right * 2.3f));
+                AddStreetLamp(foot, right);
             }
         }
+    }
+
+    /// <param name="right">Points away from the road.</param>
+    /// <param name="size">The size against the real lamp, which is eight meters high.</param>
+    private void AddStreetLamp(Vector2 foot, Vector2 right, float size = 1)
+    {
+        Obstacles.AddPost(foot, 0.2f);
+        Scenery.Add(ThingKind.Lamp, At(foot), -right, solids =>
+        {
+            solids.Beam(At(foot), At(foot, 7.8f * size), 0.2f, 0.2f, s_pole, Plain(0.5f, 0.3f));
+            solids.Beam(At(foot, 7.85f * size), At(foot - (right * 3.8f * size), 7.95f * size), 0.1f, 0.1f, s_pole, Plain(0.5f, 0.3f));
+            solids.Beam(At(foot - (right * 3.7f * size), 7.95f * size), At(foot - (right * 4.5f * size), 7.95f * size), 0.34f, 0.14f, new Color(196, 190, 170), Plain(0.4f, 0, 0.35f));
+        }, size);
+        Lamps.Add(foot - (right * 4.1f * size));
+    }
+
+    /// <summary>
+    /// Sets the lamps that the map knows: high ones beside a road, and low ones on the paths of the parks.
+    /// </summary>
+    private void AddMapLamps()
+    {
+        foreach (var foot in _map.Lamps.Where(foot => IsInside(foot, 0) && IsFree(foot, 1.5f) && !IsOnRoad(foot, 0.4f) && Obstacles.FindWayBack(foot, 0.4f) is null))
+        {
+            if (FindRoadBeside(foot, 5) is { } road)
+            {
+                AddStreetLamp(foot, Vector2.Normalize(foot - road));
+                continue;
+            }
+
+            Obstacles.AddPost(foot, 0.15f);
+            Solids.Beam(At(foot), At(foot, 0.7f), 0.3f, 0.3f, s_pole, Plain(0.5f, 0.3f));
+            Solids.Beam(At(foot), At(foot, 3.9f), 0.13f, 0.13f, s_pole, Plain(0.5f, 0.3f));
+            Solids.Beam(At(foot, 3.9f), At(foot, 4.4f), 0.34f, 0.34f, new Color(204, 198, 178), Plain(0.4f, 0, 0.35f));
+            Solids.Beam(At(foot, 4.4f), At(foot, 4.5f), 0.46f, 0.46f, s_pole, Plain(0.5f, 0.3f));
+            Lamps.Add(foot);
+        }
+    }
+
+    /// <summary>
+    /// Sets the benches, bins, boxes for letters and hydrants that the map knows.
+    /// </summary>
+    private void AddMapFurniture()
+    {
+        foreach (var (place, room, kind) in _map.Benches.Select(place => (place, 0.9f, 0)).Concat(_map.Bins.Select(place => (place, 0.35f, 1)))
+                     .Concat(_map.Mailboxes.Select(place => (place, 0.4f, 2))).Concat(_map.Hydrants.Select(place => (place, 0.2f, 3))))
+        {
+            if (!IsInside(place, 0) || !IsFree(place, 1.5f) || IsOnRoad(place, 0.3f) || Obstacles.FindWayBack(place, room) is not null)
+            {
+                continue;
+            }
+
+            // stands straight on the grid of the city when no road is near
+            var away = FindRoadBeside(place, 20) is { } road ? Vector2.Normalize(place - road) : Vector2.UnitX;
+            var way = new Vector2(-away.Y, away.X);
+            var ground = Pavement.Height;
+            switch (kind)
+            {
+                case 0:
+                    StreetFurniture.AddBench(Scenery, place, way, away, ground);
+                    Obstacles.AddPost(place - (way * 0.6f), 0.4f);
+                    Obstacles.AddPost(place + (way * 0.6f), 0.4f);
+                    continue;
+                case 1:
+                    StreetFurniture.AddBin(Scenery, place, away, ground);
+                    break;
+                case 2:
+                    StreetFurniture.AddMailbox(Scenery, place, way, away, ground);
+                    break;
+                default:
+                    StreetFurniture.AddHydrant(Scenery, place, away, ground);
+                    break;
+            }
+
+            Obstacles.AddPost(place, room);
+        }
+    }
+
+    /// <summary>
+    /// Finds the nearest point in the middle of a road, or null when its side is farther than the reach.
+    /// </summary>
+    private Vector2? FindRoadBeside(Vector2 place, float reach)
+    {
+        var near = from x in new[] { -2, -1, 0, 1, 2 }
+                   from y in new[] { -2, -1, 0, 1, 2 }
+                   from road in _roads[GetKey(place) + new Point(x, y)]
+                   where Vector2.Distance(road.Point, place) < road.Half + reach && road.Point != place
+                   orderby Vector2.Distance(road.Point, place) - road.Half
+                   select (Vector2?)road.Point;
+        return near.FirstOrDefault();
+    }
+
+    private static bool HasNear(ILookup<Point, Vector2> places, Vector2 place, float room)
+    {
+        var reach = (int)MathF.Ceiling(room / 20);
+        for (var x = -reach; x <= reach; x++)
+        {
+            for (var y = -reach; y <= reach; y++)
+            {
+                if (places[GetKey(place) + new Point(x, y)].Any(other => Vector2.DistanceSquared(other, place) < room * room))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1427,7 +1685,7 @@ public sealed class CityBuilder
         foreach (var street in _map.Streets.Where(street => street.Width > 7 && street.Name is not null && !street.IsBridge && !street.Name.Contains("Lake Shore", StringComparison.Ordinal)))
         {
             StreetFurniture.AddAlong(
-                street, Solids, Obstacles, (place, room) => IsInside(place, 0) && !IsOnRoad(place, 0.7f) && IsFree(place, 2) && Obstacles.FindWayBack(place, MathF.Min(room, 2)) is null, random);
+                street, Solids, Scenery, Obstacles, (place, room) => IsInside(place, 0) && !IsOnRoad(place, 0.7f) && IsFree(place, 2) && Obstacles.FindWayBack(place, MathF.Min(room, 2)) is null, random);
         }
     }
 
@@ -1538,9 +1796,11 @@ public sealed class CityBuilder
                 .Where(place => Polygon.Contains(park, place)));
         }
 
-        foreach (var place in places.Where(place => IsFree(place, 3)).Take(2200).Where(place => !IsOnRoad(place, 1.5f) && Vector2.Distance(place, s_bean) > 24))
+        // plants the real trees first, and invents others only where the map has none
+        var real = _map.Trees.Where(place => IsFree(place, 3)).ToArray();
+        foreach (var place in real.Concat(places.Where(place => IsFree(place, 3) && !HasNear(_trees, place, 30)).Take(2200)).Where(place => !IsOnRoad(place, 1.5f) && Vector2.Distance(place, s_bean) > 24))
         {
-            AddTree(place, 0.75f + (_random.NextSingle() * 0.5f), _random);
+            AddTree(place, 0.75f + (_random.NextSingle() * 0.45f), false, _random);
         }
     }
 
@@ -1563,13 +1823,13 @@ public sealed class CityBuilder
                 {
                     var (chance, size) = (random.NextSingle(), 0.62f + (random.NextSingle() * 0.3f));
                     var foot = Vector2.Lerp(points[i], points[i + 1], 0.7f) + (new Vector2(-way.Y, way.X) * side * ((street.Width / 2) + 1.5f));
-                    if (chance > 0.72f || !IsInside(foot, -3) || IsOnRoad(foot, 0.9f) || Obstacles.FindWayBack(foot, 1.9f) is not null
+                    if (chance > 0.72f || HasNear(_trees, foot, 30) || !IsInside(foot, -3) || IsOnRoad(foot, 0.9f) || Obstacles.FindWayBack(foot, 1.9f) is not null
                         || !IsFree(foot, 3.5f) || rails.Any(rail => Vector2.DistanceSquared(rail, foot) < 100))
                     {
                         continue;
                     }
 
-                    AddTree(foot, size, random);
+                    AddTree(foot, size, true, random);
                     Solids.Beam(At(foot - (way * 0.65f), Pavement.Height + 0.05f), At(foot + (way * 0.65f), Pavement.Height + 0.05f), 1.3f, 0.2f, s_soil, Plain(0.95f));
                 }
             }
@@ -1591,58 +1851,14 @@ public sealed class CityBuilder
         return new Point((int)MathF.Floor(place.X / 20), (int)MathF.Floor(place.Y / 20));
     }
 
-    private void AddTree(Vector2 place, float size, Random random)
+    /// <param name="size">The size against a tree of ten meters.</param>
+    private void AddTree(Vector2 place, float size, bool isStreet, Random random)
     {
-        const int limbs = 6;
-        const int bunches = 7;
-        Obstacles.AddPost(place, 0.25f);
+        var (angle, chance) = (random.NextSingle() * MathHelper.TwoPi, random.NextSingle());
+        Obstacles.AddPost(place, 0.3f);
         Trees.Add((place, 3 * size));
-        var bark = Color.Lerp(new Color(74, 62, 52), new Color(98, 90, 80), random.NextSingle());
-        var lean = new Vector2(Next(), Next()) * 0.12f * size;
-        var fork = At(place + lean, 2.7f * size);
-        Solids.Beam(At(place), fork, 0.3f * size, 0.3f * size, bark, Plain());
-        var green = Color.Lerp(new Color(78, 94, 60), new Color(112, 114, 72), random.NextSingle());
-        var start = random.NextSingle() * MathHelper.TwoPi;
-        for (var limb = 0; limb < limbs; limb++)
-        {
-            // spreads the limbs around the trunk, and lets the last one go up
-            var isTop = limb == limbs - 1;
-            var angle = start + (limb * MathHelper.TwoPi / (limbs - 1)) + (Next() * 0.35f);
-            var reach = isTop ? 0.3f : 1.35f + (random.NextSingle() * 0.6f);
-            var middle = fork + (new Vector3(MathF.Cos(angle) * reach, isTop ? 3.3f : 1.3f + (random.NextSingle() * 1.3f), MathF.Sin(angle) * reach) * size);
-            AddLimb(fork - new Vector3(0, 0.15f * size, 0), middle);
-            var tone = 0.86f + (random.NextSingle() * 0.28f);
-            for (var bunch = 0; bunch < bunches; bunch++)
-            {
-                var direction = Vector3.Normalize(new Vector3(Next(), Next() + 0.15f, Next()));
-                var center = middle + (direction * new Vector3(1.15f, 0.95f, 1.15f) * size * (0.5f + (0.5f * random.NextSingle())));
-                // turns each bunch of leaves in its own direction, but lights it as a part of the whole tree
-                var turn = Vector3.Normalize(direction + (new Vector3(Next(), Next(), Next()) * 0.8f));
-                var right = Vector3.Normalize(Vector3.Cross(turn, MathF.Abs(turn.Y) > 0.9f ? Vector3.UnitX : Vector3.Up)) * 0.92f * size;
-                var up = Vector3.Cross(turn, right);
-                var outside = Vector3.Normalize((center - fork - new Vector3(0, 1.4f * size, 0)) + (direction * 0.8f * size));
-                // darkens the leaves inside and under the tree, where the others hide the sky
-                var light = tone * (0.62f + (0.38f * ((outside.Y + 1) / 2)));
-                var color = new Color(green.ToVector3() * light);
-                Leaves.Quad(center - right - up, center + right - up, center + right + up, center - right + up, outside, color, Vector4.Zero, Vector2.Zero, Vector2.One);
-            }
-        }
-
-        // crosses two thin sheets, because thousands of real beams take too long to draw, also in the shadows
-        void AddLimb(Vector3 from, Vector3 to)
-        {
-            var way = Vector3.Normalize(to - from);
-            var side = Vector3.Normalize(Vector3.Cross(way, MathF.Abs(way.Y) > 0.95f ? Vector3.UnitX : Vector3.Up)) * 0.06f * size;
-            foreach (var across in new[] { side, Vector3.Cross(way, side) })
-            {
-                Solids.Quad(from - across, from + across, to + (across * 0.6f), to - (across * 0.6f), Vector3.Normalize(Vector3.Cross(way, across) + new Vector3(0, 0.3f, 0)), bark, Plain());
-            }
-        }
-
-        float Next()
-        {
-            return (random.NextSingle() * 2) - 1;
-        }
+        // plants few lindens in the streets, because their wide trunks leave little room to walk
+        Scenery.AddTree(chance < (isStreet ? 0.25f : 0.55f) ? ThingKind.Linden : ThingKind.Maple, place, angle, size);
     }
 
     private bool IsOnAvenue(Vector2 place, Vector3 normal)

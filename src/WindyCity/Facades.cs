@@ -95,7 +95,8 @@ public static class Facades
             return own;
         }
 
-        var color = ReadColor(building.Color);
+        // keeps a wall of brick duller than the map says, because the sun and the dirt take the strong tones off
+        var color = ReadColor(building.Color, building.Material == "brick" ? 0.42f : 0.7f);
         var chance = random.NextSingle();
         if (building.Material == "glass" || (building.Material is null && building.Height > 110 && chance < 0.55f))
         {
@@ -117,13 +118,14 @@ public static class Facades
     /// <summary>
     /// Reads a color of the map, and takes off its strongest and brightest tones, which no wall has outside.
     /// </summary>
-    public static Color? ReadColor(string? text)
+    /// <param name="strength">How much of the tone stays, from 0 for a gray to 1.</param>
+    public static Color? ReadColor(string? text, float strength = 0.7f)
     {
         if (text is ['#', ..] && text.Length == 7 && int.TryParse(text.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
         {
             var color = new Vector3(value >> 16, (value >> 8) & 255, value & 255) / 255;
             var gray = new Vector3((color.X + color.Y + color.Z) / 3);
-            return new Color(Vector3.Clamp(Vector3.Lerp(gray, color, 0.7f), new Vector3(0.14f), new Vector3(0.8f)));
+            return new Color(Vector3.Clamp(Vector3.Lerp(gray, color, strength), new Vector3(0.14f), new Vector3(0.8f)));
         }
 
         return text switch

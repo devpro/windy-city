@@ -42,7 +42,7 @@ public sealed class TrackTest
         var city = new CityBuilder(s_map, circuit, new Random(7), s_assets);
         // looks near the track only, because the whole city takes too long
         var near = Enumerable.Range(0, circuit.Count).Select(circuit.GetCenter).SelectMany(place => from x in new[] { -1, 0, 1 } from y in new[] { -1, 0, 1 } select GetCell(place) + new Point(x, y)).ToHashSet();
-        var inside = city.Walls.Values.Append(city.Solids).SelectMany(shapes => new[] { 0.6f, 2.5f }.SelectMany(shapes.GetOutline))
+        var inside = city.Walls.Values.Append(city.Solids).Append(city.Scenery.Far).SelectMany(shapes => new[] { 0.6f, 2.5f }.SelectMany(shapes.GetOutline))
             .SelectMany(line => new[] { line.From, (line.From + line.To) / 2, line.To }).Where(place => near.Contains(GetCell(place)) && circuit.GetExcess(place) < -0.1f).Distinct().ToList();
         inside.Should().BeEmpty("a car would drive through it in a race");
 

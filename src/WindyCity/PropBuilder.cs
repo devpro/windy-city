@@ -86,6 +86,36 @@ public sealed partial class PropBuilder
         group.Mesh.Add(part, world, new Color(MathF.Pow(color.X, 1 / 2.2f), MathF.Pow(color.Y, 1 / 2.2f), MathF.Pow(color.Z, 1 / 2.2f)), style);
     }
 
+    /// <summary>
+    /// Adds a face with its own image, such as a letter of a sign.
+    /// </summary>
+    public void AddQuad(string key, byte[] image, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Color color, Vector4 style, Vector2 from, Vector2 to)
+    {
+        if (!_groups.TryGetValue(key, out var group))
+        {
+            _groups[key] = group = (image, new MeshBuilder());
+        }
+
+        group.Mesh.Quad(a, b, c, d, normal, color, style, from, to);
+    }
+
+    /// <summary>
+    /// Adds a plain box around its middle.
+    /// </summary>
+    public void AddBox(Vector3 middle, Vector3 side, Vector3 up, Vector3 front, Color color, Vector4 style)
+    {
+        if (!_groups.TryGetValue("", out var group))
+        {
+            _groups[""] = group = (null, new MeshBuilder());
+        }
+
+        foreach (var (out1, across, along) in new[] { (front, side, up), (-front, side, up), (side, front, up), (-side, front, up), (up, side, front), (-up, side, front) })
+        {
+            var face = middle + out1;
+            group.Mesh.Quad(face - across - along, face + across - along, face + across + along, face - across + along, Vector3.Normalize(out1), color, style);
+        }
+    }
+
     [GeneratedRegex("_(?:Wheel|Caliper)[A-Za-z]*_(?:FL|FR|RL|RR)[0-9]*_")]
     private static partial Regex WheelName();
 }

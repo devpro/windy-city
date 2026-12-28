@@ -26,15 +26,19 @@ const queries = {
   rails: `way["railway"="subway"]["bridge"](${near});`,
   water: `(way["natural"="water"](${near});relation["natural"="water"](${near}););`,
   parks: `way["leisure"~"park|garden"](${near});`,
-  bigParks: `relation["leisure"="park"](${near});`
+  bigParks: `relation["leisure"="park"](${near});`,
+  lawns: `way["landuse"="grass"](${near});`,
+  lots: `way["amenity"="parking"]["parking"="surface"](${near});`,
+  points: `(node["natural"="tree"](${near});node["highway"="street_lamp"](${near});node["amenity"~"^(bench|waste_basket|post_box)$"](${near});node["emergency"="fire_hydrant"](${near}););`,
+  shops: `(node["name"]["shop"](${near});node["name"]["amenity"~"^(restaurant|cafe|fast_food|bar|pub|bank|pharmacy)$"](${near}););`
 };
 
 async function ask(server, query) {
   const response = await fetch(server, {
     method: 'POST',
-    headers: { 'User-Agent': 'windy-city', 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `data=${encodeURIComponent(`[out:json][timeout:20];${query}out geom;`)}`,
-    signal: AbortSignal.timeout(25000)
+    headers: { 'User-Agent': 'map-script', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `data=${encodeURIComponent(`[out:json][timeout:50];${query}out geom;`)}`,
+    signal: AbortSignal.timeout(60000)
   });
   if (!response.ok) {
     throw new Error(`${server} answers ${response.status}`);
@@ -156,25 +160,68 @@ function readHeight(tags, area) {
   const height = parseFloat(tags.height);
   const levels = parseFloat(tags['building:levels']);
   // guesses a height from the size when the map has none, as low houses are small, and the smallest ones are entrances and sheds
-  return height || (levels ? levels * 3.7 + 2 : area < 60 ? 3.4 : area < 150 ? 7 : area < 600 ? 14 : 22);
+  return height || (levels ? levels * 3.7 + (levels > 2 ? 2 : 0.9) : area < 60 ? 3.4 : area < 150 ? 7 : area < 600 ? 14 : 22);
+}
+
+// Tells if an outline touches the elevated railway.
+function isAtTracks(outline) {
+  return elevated.some(line => line.some((point, i) => i > 0 && outline.some(corner => getGap(line[i - 1], point, corner) < 9)));
+}
+
+// Tells what a small building is, because a kiosk or a bus shelter drawn as a house looks wrong. Most houses get no kind.
+function findKind(tags, area) {
+  if (tags['man_made'] === 'air_vent') {
+    return 'vent';
+  }
+  if (/bridgehouse/i.test(tags.name ?? '')) {
+    return 'bridgehouse';
+  }
+  if (tags.amenity === 'shelter' && area < 40) {
+    return 'shelter';
+  }
+  if ((tags.artwork_type || tags.historic || tags.amenity === 'fountain') && area < 120) {
+    return 'monument';
+  }
+  if (area < 60 && (tags.elevator || tags.room === 'stairs' || tags.building === 'train_station')) {
+    return 'entrance';
+  }
+  if (area < 60 && (tags.railway === 'signal_box' || /^(security_booth|guardhouse|gatehouse|shed|garages?)$/.test(tags.building) || tags.name === 'Pump House')) {
+    return 'cabin';
+  }
+  const isHouse = /^(house|terrace|detached|residential|apartments|office|commercial|hotel|garages?|parking)$/.test(tags.building);
+  return area < 200 && !isHouse && !tags.height && !tags['building:levels'] ? 'kiosk' : undefined;
+}
+
+// Tells if the map draws something that is no building outside, or that the game builds by hand.
+function isHidden(tags) {
+  // leaves out the elevators of the subway, which stand in the middle of a street
+  return tags.highway === 'elevator' || (tags.indoor === 'room' && !tags.elevator && tags.room !== 'stairs') || tags.location === 'indoor' || tags.man_made === 'pillar' || /Kemeys/.test(tags.artist_name ?? '');
 }
 
 function toBuilding(element, ring) {
   const tags = element.tags;
   const outline = open(ring);
   const layer = parseFloat(tags.layer) || 0;
-  if (tags.name === 'CTA Tower 12' || (layer >= 1 && (tags.shelter_type || tags.building === 'train_station')) || (layer >= 2 && tags.building === 'yes')) {
+  const isStation = layer >= 1 && Boolean(tags.shelter_type || tags.building === 'train_station');
+  if ((tags.name === 'CTA Tower 12' || isStation || (layer >= 2 && tags.building === 'yes')) && isAtTracks(outline)) {
     // stands on the elevated tracks above the street, which the map only tells with a layer
-    return { name: tags.name, height: 10.4, base: 6.6, ring: outline.flat() };
+    return { name: tags.name, kind: isStation && Math.abs(getArea(outline)) > 60 ? 'platform' : undefined, height: 10.4, base: 6.6, ring: outline.flat() };
+  }
+  if (isStation && Math.abs(getArea(outline)) > 60) {
+    // is a bus station, or a train station whose tracks the map of the game does not have, high enough for the race that passes under one
+    return { name: tags.name, height: 5.6, base: 5, ring: outline.flat() };
   }
   if (tags.building === 'roof') {
     // is only a roof on its posts, under which the street goes on
     const top = parseFloat(tags.height) || 6 + layer * 4;
     return { name: tags.name, height: top, base: top - 0.6, color: tags['building:colour'], ring: outline.flat() };
   }
+  const area = Math.abs(getArea(outline));
+  const kind = element.tags.building ? findKind(tags, area) : undefined;
   return {
     name: tags.name,
-    height: round(readHeight(tags, Math.abs(getArea(outline)))),
+    kind,
+    height: kind === 'kiosk' ? 4.2 : round(readHeight(tags, area)),
     base: round(parseFloat(tags.min_height) || (parseFloat(tags['building:min_level']) || 0) * 3.7) || undefined,
     color: tags['building:colour'],
     material: tags['building:material'],
@@ -189,9 +236,10 @@ const [right, top] = toMeters({ lat: box.north, lon: box.east });
 const borders = [left - 1200, top - 1600, right + 2500, bottom + 1200];
 const getRings = element => element.type === 'way' ? [element.geometry.map(toMeters)] : joinRings(element.members);
 
+const elevated = data.rails.filter(way => parseFloat(way.tags.layer) >= 1).map(way => way.geometry.map(toMeters));
 const parts = data.parts.map(element => toBuilding(element, element.geometry.map(toMeters)));
 const seen = new Set();
-const buildings = [...data.buildings, ...data.skyline].filter(element => !(parseFloat(element.tags.layer) < 0) && element.tags.highway !== 'elevator' && element.tags.name !== 'Food Trucks').filter(element => !seen.has(element.id) && seen.add(element.id)).flatMap(element => {
+const buildings = [...data.buildings, ...data.skyline].filter(element => !(parseFloat(element.tags.layer) < 0) && !isHidden(element.tags) && element.tags.name !== 'Food Trucks').filter(element => !seen.has(element.id) && seen.add(element.id)).flatMap(element => {
   const rings = element.type === 'way' ? getRings(element) : joinRings(element.members.filter(member => member.role !== 'inner'));
   return rings.filter(ring => ring.length > 3).flatMap(ring => {
     const building = toBuilding(element, ring);
@@ -211,6 +259,32 @@ function pair(numbers) {
   return Array.from({ length: numbers.length / 2 }, (_, i) => [numbers[i * 2], numbers[i * 2 + 1]]);
 }
 
+const getPoints = isWanted => data.points.filter(node => isWanted(node.tags)).flatMap(toMeters);
+// sets a tower on the ground when nothing under it holds it, because its lower part is missing on the map
+for (const one of parts.filter(part => part.base > 12)) {
+  const middle = getCenter(pair(one.ring));
+  if (![...buildings, ...parts].some(other => other !== one && (other.base ?? 0) < one.base && other.height > one.base - 6 && isInside(middle, pair(other.ring)))) {
+    one.base = undefined;
+  }
+}
+
+// keeps the kiosks that stand alone, because a small house between two others has the front of a house
+for (const one of buildings.filter(building => building.kind === 'kiosk')) {
+  const [x, z] = getCenter(pair(one.ring));
+  const reach = Math.max(...pair(one.ring).map(point => Math.hypot(point[0] - x, point[1] - z))) + 3;
+  if ([...buildings, ...parts].some(other => other !== one && !other.base && !other.kind && (isInside([x, z], pair(other.ring)) || pair(other.ring).some((point, i, ring) => getGap(point, ring.at(i - 1), [x, z]) < reach)))) {
+    one.kind = undefined;
+    one.height = 7;
+  }
+}
+
+// Measures the distance from a place to a line.
+function getGap(from, to, place) {
+  const way = [to[0] - from[0], to[1] - from[1]];
+  const share = Math.min(1, Math.max(0, ((place[0] - from[0]) * way[0] + (place[1] - from[1]) * way[1]) / (way[0] ** 2 + way[1] ** 2 || 1)));
+  return Math.hypot(from[0] + way[0] * share - place[0], from[1] + way[1] * share - place[1]);
+}
+
 const isGround = tags => !tags.tunnel && !(parseFloat(tags.layer) < 0) && !tags.covered;
 const result = {
   credit: '© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright',
@@ -223,9 +297,17 @@ const result = {
     oneWay: way.tags.oneway === 'yes' ? true : undefined,
     points: way.geometry.map(toMeters).flat()
   })),
-  rails: data.rails.filter(way => parseFloat(way.tags.layer) >= 1).map(way => way.geometry.map(toMeters).flat()),
+  rails: elevated.map(line => line.flat()),
   water: data.water.flatMap(getRings).map(ring => open(clip(ring, borders)).flat()).filter(ring => ring.length > 6),
-  parks: [...data.parks, ...data.bigParks].flatMap(getRings).map(ring => open(clip(ring, borders)).flat()).filter(ring => ring.length > 6)
+  parks: [...data.parks, ...data.bigParks, ...data.lawns].flatMap(getRings).map(ring => open(clip(ring, borders)).flat()).filter(ring => ring.length > 6),
+  lots: data.lots.flatMap(getRings).map(ring => open(ring).flat()).filter(ring => ring.length > 6),
+  trees: getPoints(tags => tags.natural === 'tree'),
+  lamps: getPoints(tags => tags.highway === 'street_lamp'),
+  benches: getPoints(tags => tags.amenity === 'bench'),
+  bins: getPoints(tags => tags.amenity === 'waste_basket'),
+  mailboxes: getPoints(tags => tags.amenity === 'post_box'),
+  hydrants: getPoints(tags => tags.emergency === 'fire_hydrant'),
+  shops: data.shops.filter(node => !(parseFloat(node.tags.level) !== 0 && node.tags.level)).map(node => ({ name: node.tags.name, place: toMeters(node) }))
 };
 fs.writeFileSync(target, JSON.stringify(result));
 console.log(Object.entries(result).map(([name, list]) => `${name}: ${list.length}`).join(', '), `${fs.statSync(target).size >> 10} KB`);
