@@ -155,8 +155,8 @@ function isInside([x, z], ring) {
 function readHeight(tags, area) {
   const height = parseFloat(tags.height);
   const levels = parseFloat(tags['building:levels']);
-  // guesses a height from the size when the map has none, as low houses are small
-  return height || (levels ? levels * 3.7 + 2 : area < 150 ? 7 : area < 600 ? 14 : 22);
+  // guesses a height from the size when the map has none, as low houses are small, and the smallest ones are entrances and sheds
+  return height || (levels ? levels * 3.7 + 2 : area < 60 ? 3.4 : area < 150 ? 7 : area < 600 ? 14 : 22);
 }
 
 function toBuilding(element, ring) {

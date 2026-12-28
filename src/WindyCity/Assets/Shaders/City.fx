@@ -44,6 +44,8 @@ float HasShine;
 // is the size of the image of the ground, in meters
 float Tile;
 float3 Tint;
+// is the size of the slabs of the pavement, in meters, or 0 for a ground without them
+float Slab;
 // are the place of the car and the way it looks, for the soft shade under it
 float3 CarPlaces[4];
 float3 CarForwards[4];
@@ -212,7 +214,9 @@ float3 ToScreen(float3 light)
     // brings back the colors that the curve below takes away
     light = max(lerp(dot(light, float3(0.3, 0.59, 0.11)), light, 1.25), 0) * 1.9;
     light = light * (1 + light * 0.14) / (1 + light * 0.95);
-    return pow(saturate(light), 1 / 2.2);
+    float3 tone = pow(saturate(light), 1 / 2.2);
+    // deepens the shadows by day only, because a night has no light to lose
+    return lerp(tone, tone * tone * (3 - 2 * tone), 0.55 * Daylight);
 }
 
 // Rounds down to a whole number. The compiler makes "floor" from "frac", which is a little wrong under zero,
@@ -374,7 +378,7 @@ float GetCover(float place, float width, float share)
 }
 
 // Draws what is behind a window: a room with a ceiling, walls and a floor, found where the look of the eye meets them.
-float3 GetRoom(float2 place, float3 look, float2 size, float depth, float chance, float light)
+float3 GetRoom(float2 place, float3 look, float2 size, float depth, float chance, float light, float isShop)
 {
     float3 way = float3(look.xy, max(look.z, 0.02));
     // moves a level look a little up, or it would never meet the ceiling nor the floor
@@ -388,6 +392,18 @@ float3 GetRoom(float2 place, float3 look, float2 size, float depth, float chance
     // stands for the furniture and the people in front of the far wall
     float things = Noise(hit.xy * float2(1.7, 1.1) + chance * 50) * step(hit.y, size.y * 0.6);
     color = lerp(color, color * 0.35, smoothstep(0.45, 0.6, things));
+    // fills the shelves of a shop with goods of dull colors, which are nearly the same on one shelf
+    [branch]
+    if (isShop > 0.5)
+    {
+        float2 shelf = hit.xy * float2(4.3, 2.4);
+        float2 box = GetCell(shelf) + floor(chance * 40);
+        float family = Hash(float2(box.y, floor(box.x * 0.25)));
+        float3 goods = lerp(float3(0.30, 0.20, 0.12), float3(0.16, 0.21, 0.24), step(0.5, family)) * (0.45 + 0.9 * Hash(box));
+        goods = lerp(goods, float3(0.34, 0.32, 0.28), step(0.8, Hash(box + 17)));
+        goods *= step(0.12, shelf.y - floor(shelf.y)) * step(0.06, shelf.x - floor(shelf.x));
+        color = lerp(color, goods, step(hit.y, size.y * 0.66) * step(0.12, Hash(box + 71)));
+    }
     // keeps a margin, because the two are equal on the far wall and rounding would mix it with the ceiling
     color = reach < back - 0.002 ? (side.y < side.x ? (way.y > 0 ? float3(0.42, 0.40, 0.37) : float3(0.10, 0.09, 0.08)) : wall * 0.65) : color;
     // gets darker away from the window when no lamp is on
@@ -477,7 +493,7 @@ float4 DrawCity(CityPixel input) : COLOR0
     // switches more lamps on at night
     float lamp = smoothstep(lerp(lerp(0.90, 0.30, isShop), lerp(0.66, 0.05, isShop), Night), lerp(1, 0.75, Night), chance) * fade;
     float2 start = clamp((behind - 0.5 + share * 0.5) / share, 0.001, 0.999);
-    float3 room = GetRoom(start * size * share, look, size * share, lerp(4.5, 6, isShop), other, lamp);
+    float3 room = GetRoom(start * size * share, look, size * share, lerp(4.5, 3.6, isShop), other, lamp, isShop);
     // melts the lit rooms of a far house into soft patches, because single windows would sparkle there
     float glow = smoothstep(0.35, 0.8, Noise(input.Uv * float2(0.06, 0.10) + number * 3.7)) * Night;
     room *= lerp(1, float3(1.25, 1.02, 0.72), Night);
@@ -487,9 +503,26 @@ float4 DrawCity(CityPixel input) : COLOR0
     room = lerp(room, float3(0.42, 0.40, 0.36) * (GetAmbient(face) * 0.75 + SunColor * glassSun * 0.7 + lamp * Night * float3(0.32, 0.24, 0.14)), blind);
     float3 window = lerp(room * float3(0.86, 0.94, 0.92), GetReflection(reflect(-eye, pane), 0.05) * float3(0.86, 0.93, 1.0), strength);
     window = lerp(window, frameLight, frame);
+    // hangs a sign over most shops, one color for two windows
+    float shop = Hash(float2(floor(cell.x * 0.5 + 0.01), number + 5));
+    float3 board = lerp(float3(0.030, 0.030, 0.032), float3(0.018, 0.060, 0.042), step(0.42, shop));
+    board = lerp(board, float3(0.140, 0.022, 0.024), step(0.58, shop));
+    board = lerp(board, float3(0.022, 0.040, 0.090), step(0.72, shop));
+    board = lerp(board, float3(0.300, 0.270, 0.210), step(0.88, shop));
+    float height = behind.y * size.y;
+    float onBoard = saturate((height - 3.25) / max(blur.y * size.y, 0.001) + 0.5) * isShop * step(0.2, shop) * fade;
+    // leaves a light line around the board
+    float rim = saturate((0.05 - min(abs(height - 3.32), abs(height - 3.86))) / max(blur.y * size.y, 0.001) + 0.5);
+    board = lerp(board, 0.42, rim * 0.7);
+    window = lerp(window, board * (GetAmbient(face) + SunColor * glassSun * 0.6 + lamps + float3(0.55, 0.45, 0.32) * Night), onBoard);
     // darkens the glass near the top of the opening, where less sky is seen
     window *= lerp(1, 0.72 + 0.28 * saturate(metres.y / 0.5 + step(behind.y, 0.5)), fade);
     window = lerp(reveal, window, onGlass);
+    // sets a lighter stone over and under each window of an old wall, and a line of shade between some floors
+    float trim = GetCover(inner.x, width.x, min(share.x + 0.09, 1)) * saturate(GetCover(inner.y, width.y, share.y + 0.11) - cover.y) * HasMap * isWall * (1 - isShop);
+    float up = place.y + 0.5;
+    float belt = GetCover(up - floor(up), width.y, 0.05) * step(0.5, frac(number * 0.382)) * isWall * (1 - isShop);
+    plain *= (1 + 0.42 * trim) * (1 - 0.32 * belt);
     // darkens the foot of a wall, where the ground hides half of the sky
     plain *= lerp(1, 0.72 + 0.28 * saturate(input.Place.y / 2.5), isUpright);
     return float4(ToScreen(AddFog(lerp(plain, window, opening), input.Place)), 1);
@@ -508,6 +541,41 @@ float4 DrawGround(CityPixel input) : COLOR0
     color = lerp(color, ToLinear(tex2D(ColorSampler, uv * 0.23 + 0.37).rgb), 0.45) * Tint;
     color *= 0.82 + 0.36 * Noise(input.Place.xz * 0.11);
     float roughness = tex2D(RoughSampler, uv).r;
+
+    // lays the slabs of the pavement, each with its own tone, with a joint around it and old spots on it
+    float isPaved = step(0.01, Slab);
+    float2 slab = input.Place.xz / max(Slab, 0.01);
+    float2 slabWidth = max(fwidth(slab), 0.0001);
+    float2 slabCell = GetCell(slab);
+    float2 toJoint = 0.5 - abs(slab - slabCell - 0.5);
+    float2 joints = saturate((0.009 - toJoint) / slabWidth + 0.5) * saturate(0.018 / slabWidth);
+    float isClose = saturate(1.5 - max(slabWidth.x, slabWidth.y) * 3);
+    [branch]
+    if (isPaved > 0.5)
+    {
+        float tone = 0.86 + 0.24 * lerp(0.5, Hash(slabCell), isClose) - 0.16 * smoothstep(0.62, 0.85, Noise(input.Place.xz * 2.7)) * isClose;
+        color *= tone * (1 - 0.55 * max(joints.x, joints.y));
+    }
+
+    // mends the asphalt with darker squares, and sets iron lids into it
+    float isAsphalt = step(0.1, input.Style.x);
+    float2 patch = input.Place.xz / float2(5.3, 7.9);
+    float2 patchWidth = max(fwidth(patch), 0.0001);
+    float lidWidth = max(fwidth(input.Place.x) + fwidth(input.Place.z), 0.001);
+    [branch]
+    if (isAsphalt > 0.5)
+    {
+        float2 patchCell = GetCell(patch);
+        float2 patchSize = 0.16 + 0.26 * float2(Hash(patchCell + 3), Hash(patchCell + 19));
+        float2 onPatch = saturate((patchSize - abs(patch - patchCell - 0.5)) / patchWidth + 0.5);
+        color *= 1 - 0.26 * onPatch.x * onPatch.y * step(0.80, Hash(patchCell));
+        float2 lid = input.Place.xz / 17;
+        float2 lidCell = GetCell(lid);
+        float toLid = length((lid - lidCell - 0.3 - 0.4 * float2(Hash(lidCell + 5), Hash(lidCell + 29))) * 17);
+        float isLid = saturate((0.36 - toLid) / lidWidth + 0.5) * step(0.45, Hash(lidCell)) * saturate(1.4 - lidWidth * 2);
+        color = lerp(color, 0.035 + 0.03 * step(0.3, toLid), isLid);
+    }
+
     float3 bump = tex2D(NormalSampler, uv).xyz * 2 - 1;
     float3 normal = normalize(float3(bump.x, bump.z * 1.4, -bump.y));
 
@@ -530,6 +598,9 @@ float4 DrawGround(CityPixel input) : COLOR0
     white += GetStripe(across, 0, 0.07, width) * dash * isTrack;
     color = lerp(color, float3(0.55, 0.36, 0.05), saturate(yellow) * wear);
     color = lerp(color, float3(0.58, 0.58, 0.56), saturate(white + isPaint) * wear);
+    // leaves the oil of the engines in the middle of each lane
+    float fromLane = abs(lane - floor(lane) - 0.5);
+    color *= 1 - 0.20 * isStreet * smoothstep(0.17, 0, fromLane) * (0.4 + 0.6 * Noise(input.Uv * float2(0.9, 0.12)));
     // darkens the way of the tyres
     color *= 1 - 0.22 * isTrack * smoothstep(3.2, 0.5, abs(across - 2.2)) * (0.6 + 0.4 * Noise(input.Uv * float2(1.2, 0.05)));
 
@@ -557,6 +628,8 @@ float4 DrawGround(CityPixel input) : COLOR0
     }
 
     float shade = lerp(0.16, 1, smoothstep(-0.25, 0.75, gap));
+    // darkens the ground beside a house or under a tree, which hides a part of the sky
+    shade *= lerp(0.42, 1, tex2Dlod(LampSampler, float4((input.Place.xz - LampArea.xy) * LampArea.zw, 0, 0)).g);
     float sun = GetSun(input.Place, float3(0, 1, 0));
     float3 light = Shade(input.Place, normal, color, 0, roughness, 0, sun);
     // mirrors the street lamps in a wet road: follows the look up to their height, and finds them on their map

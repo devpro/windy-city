@@ -52,6 +52,7 @@ public sealed class CityRenderer : IDisposable
     private readonly List<Mesh> _barrierParts;
     private readonly List<(Texture2D Image, List<Mesh> Meshes)> _props;
     private readonly List<Mesh> _grass;
+    private readonly List<Mesh> _lots;
     private readonly List<Mesh> _roads;
     private readonly List<Mesh> _track;
     private readonly List<Mesh> _decks;
@@ -83,9 +84,10 @@ public sealed class CityRenderer : IDisposable
             }
         }
 
-        _images["lamps"] = Images.PaintLamps(device, city.Lamps, CityBuilder.Border.Low, CityBuilder.Border.High);
+        _images["lamps"] = Images.PaintLamps(device, city.Lamps, city.Houses, city.Trees, CityBuilder.Border.Low, CityBuilder.Border.High);
         _images["leaves"] = Images.PaintLeaves(device);
         (_solids, _leaves, _grass) = (city.Solids.Build(device), city.Leaves.Build(device), city.Grass.Build(device));
+        _lots = city.Lots.Build(device);
         (_roads, _track, _decks) = (city.Roads.Build(device), city.Track.Build(device), city.Decks.Build(device));
         (_kerbs, _kerbTops) = (city.Kerbs.Build(device), city.KerbTops.Build(device));
         _fences = city.Fences.Build(device);
@@ -190,10 +192,12 @@ public sealed class CityRenderer : IDisposable
         _effect.Parameters["CarPlaces"].SetValue([.. Enumerable.Range(0, MostCars).Select(i => i < cars.Count ? cars[i].Pose.Place : new Vector3(90_000))]);
         _effect.Parameters["CarForwards"].SetValue([.. Enumerable.Range(0, MostCars).Select(i => i < cars.Count ? cars[i].Pose.Forward : Vector3.Forward)]);
         _device.DepthStencilState = s_paintPavement;
-        SetGround("concrete_pavement", 3.2f, new Vector3(0.84f, 0.83f, 0.8f));
+        SetGround("concrete_pavement", 3.2f, new Vector3(0.82f, 0.83f, 0.83f), 1.55f);
         Draw("Ground", _plane, s_up);
         SetGround("leafy_grass", 3, new Vector3(0.34f, 0.5f, 0.24f));
         Draw("Ground", _grass, s_up);
+        SetGround("asphalt_02", 3, new Vector3(0.7f));
+        Draw("Ground", _lots, s_up);
         SetGround("concrete_pavement", 3.2f, new Vector3(1.25f, 1.23f, 1.18f));
         Draw("Ground", _kerbTops, s_up);
         _device.DepthStencilState = s_paintRoad;
@@ -300,7 +304,7 @@ public sealed class CityRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (var mesh in new[] { _solids, _leaves, _fences, _barriers, _barrierParts, _grass, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
+        foreach (var mesh in new[] { _solids, _leaves, _fences, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
         {
             mesh.Dispose();
         }
@@ -464,8 +468,10 @@ public sealed class CityRenderer : IDisposable
         _effect.Parameters["HasMap"].SetValue(image.Length > 0 ? 1f : 0f);
     }
 
-    private void SetGround(string image, float size, Vector3 tint)
+    /// <param name="slab">The size of the slabs of a pavement, in meters, or 0 for none.</param>
+    private void SetGround(string image, float size, Vector3 tint, float slab = 0)
     {
+        _effect.Parameters["Slab"].SetValue(slab);
         _effect.Parameters["ColorMap"].SetValue(_images[$"{image}_color"]);
         _effect.Parameters["NormalMap"].SetValue(_images[$"{image}_normal"]);
         _effect.Parameters["RoughMap"].SetValue(_images[$"{image}_rough"]);

@@ -11,6 +11,10 @@ public sealed class BuildingKit
     // is how much a side of a model may be stretched against the two others, before its windows look wrong
     private const float LargestStretch = 1.42f;
 
+    // are how much a model may shrink or grow, because its doors and floors must stay as high as a person needs
+    private const float SmallestScale = 0.75f;
+    private const float LargestScale = 1.4f;
+
     private static readonly string[] s_names = ["Building", "Downtown", "Brownstone", "MidCity"];
 
     private readonly List<House> _houses = [];
@@ -31,9 +35,37 @@ public sealed class BuildingKit
     /// <returns>False when no model has a similar shape.</returns>
     public bool TryPlace(PropBuilder props, Building building, Vector2 road)
     {
-        if (IsInPark(building) || building.Base > 0 || building.Height is < 5 or > 112 || FindBox(building.Outline) is not { } box)
+        if (Find(building, road) is not { } fit)
         {
             return false;
+        }
+
+        var found = fit.House;
+        _uses[found] = _uses.GetValueOrDefault(found) + 1;
+        // the front of a model looks to +Z
+        var world = Matrix.CreateTranslation(-found.Foot) * Matrix.CreateScale(fit.Scale)
+            * Matrix.CreateRotationY(MathF.Atan2(fit.Front.X, fit.Front.Y)) * Matrix.CreateTranslation(MeshBuilder.At(fit.Center));
+        foreach (var part in found.Parts)
+        {
+            props.Add(found.File, part, false, found.Model.RestMatrices[part.Node] * world, Vector3.One * 0.92f, MeshBuilder.Plain(0.75f));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Finds how much the model for a house is stretched on each axis, or null when no model has a similar shape and size.
+    /// </summary>
+    public Vector3? FindScale(Building building, Vector2 road)
+    {
+        return Find(building, road)?.Scale;
+    }
+
+    private Fit? Find(Building building, Vector2 road)
+    {
+        if (IsInPark(building) || building.Base > 0 || building.Height is < 5 or > 112 || FindBox(building.Outline) is not { } box)
+        {
+            return null;
         }
 
         // finds the side of the box that looks to the road
@@ -44,23 +76,9 @@ public sealed class BuildingKit
         var (width, depth) = isAlong ? (box.Size.Y, box.Size.X) : (box.Size.X, box.Size.Y);
         var wished = new Vector3(width, building.Height, depth);
         // takes another model rather than the same one again, unless it fits much worse
-        var best = _houses.Select(house => (House: house, Stretch: GetStretch(wished / house.Size)))
-            .Where(choice => choice.Stretch < LargestStretch).OrderBy(choice => choice.Stretch + (0.07f * _uses.GetValueOrDefault(choice.House))).FirstOrDefault();
-        if (best.House is not { } found)
-        {
-            return false;
-        }
-
-        _uses[found] = _uses.GetValueOrDefault(found) + 1;
-        // the front of a model looks to +Z
-        var world = Matrix.CreateTranslation(-found.Foot) * Matrix.CreateScale(wished / found.Size)
-            * Matrix.CreateRotationY(MathF.Atan2(front.X, front.Y)) * Matrix.CreateTranslation(MeshBuilder.At(box.Center));
-        foreach (var part in found.Parts)
-        {
-            props.Add(found.File, part, false, found.Model.RestMatrices[part.Node] * world, Vector3.One * 0.92f, MeshBuilder.Plain(0.75f));
-        }
-
-        return true;
+        var best = _houses.Select(house => (House: house, Scale: wished / house.Size, Stretch: GetStretch(wished / house.Size)))
+            .Where(choice => choice.Stretch < LargestStretch && IsNearRealSize(choice.Scale)).OrderBy(choice => choice.Stretch + (0.07f * _uses.GetValueOrDefault(choice.House))).FirstOrDefault();
+        return best.House is null ? null : new Fit(best.House, best.Scale, front, box.Center);
     }
 
     /// <summary>
@@ -107,6 +125,11 @@ public sealed class BuildingKit
         return MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z)) / MathF.Min(scale.X, MathF.Min(scale.Y, scale.Z));
     }
 
+    private static bool IsNearRealSize(Vector3 scale)
+    {
+        return MathF.Min(scale.X, MathF.Min(scale.Y, scale.Z)) >= SmallestScale && MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z)) <= LargestScale;
+    }
+
     private void AddSet(string path)
     {
         var model = GltfModel.Load(path);
@@ -136,6 +159,8 @@ public sealed class BuildingKit
 
         return line[Math.Min(3, line.Count - 1)];
     }
+
+    private sealed record Fit(House House, Vector3 Scale, Vector2 Front, Vector2 Center);
 
     private sealed record House(string File, GltfModel Model, ModelPart[] Parts, Vector3 Size, Vector3 Foot);
 }

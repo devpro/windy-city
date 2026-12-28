@@ -51,6 +51,7 @@ File                                             | Role
 `NavyPier.cs`, `StreetFurniture.cs`              | Build the pier with its wheel, and the small things on the pavements and roofs
 `Landmarks.cs`                                   | Builds the statues and the signs of the famous places
 `BuildingKit.cs`, `PropBuilder.cs`               | Put models on the houses of the map, and park cars
+`EmptyLots.cs`                                   | Finds the empty places of the map, which become parking lots
 `MeshBuilder.cs`, `Images.cs`                    | Join the shapes into blocks, and load the images
 `CityRenderer.cs`, `CarView.cs`, `CarPose.cs`    | Draw the city, the shadows and the cars
 `LifeView.cs`, `VehicleView.cs`, `PeopleView.cs` | Draw the traffic, the people, the birds and the steam

@@ -77,7 +77,8 @@ At night, the street lamps, the windows and the cars give the light.
 
 The buildings stand where they do in the city, with their real outlines.
 Their heights are real where the map knows them, and guessed for the small ones.
-Many houses beside the streets are models, stretched a little to the shape of the real ones.
+Many houses beside the streets are models, stretched a little to the shape of the real ones, but always near their real size.
+The trees along the streets and the parking lots on empty ground are invented.
 The Flamingo, the Picasso, the Bean, the lions of the Art Institute and the clocks of Marshall Field stand at their real places.
 The blocks around the center are invented.
 Navy Pier goes a kilometer into the lake, with a road around it, and its big wheel turns.

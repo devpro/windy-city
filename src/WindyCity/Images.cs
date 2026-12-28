@@ -77,9 +77,11 @@ public static class Images
     }
 
     /// <summary>
-    /// Paints the light that the street lamps throw on the ground, seen from above. The shader reads it once for each pixel, however many lamps there are.
+    /// Paints the light that the street lamps throw on the ground in red, and how much of the sky the houses and the trees leave open in green, seen from above.
+    /// The shader reads it once for each pixel, however many lamps there are.
     /// </summary>
-    public static Texture2D PaintLamps(GraphicsDevice device, IReadOnlyList<Vector2> lamps, Vector2 low, Vector2 high)
+    public static Texture2D PaintLamps(
+        GraphicsDevice device, IReadOnlyList<Vector2> lamps, IEnumerable<IReadOnlyList<Vector2>> houses, IEnumerable<(Vector2 Place, float Reach)> trees, Vector2 low, Vector2 high)
     {
         const int size = 2048;
         const float reach = 24;
@@ -100,8 +102,68 @@ public static class Images
 
         var texture = new Texture2D(device, size, size);
         // bends the sum under one, because lamps that stand close would be too bright together
-        texture.SetData([.. light.Select(value => new Color(new Vector3(1 - MathF.Exp(-1.1f * value))))]);
+        var open = PaintOpenSky(houses, trees, low, step, size);
+        texture.SetData([.. light.Select((value, i) => new Color(1 - MathF.Exp(-1.1f * value), open[i], 0))]);
         return texture;
+    }
+
+    /// <summary>
+    /// Finds how much of the sky is seen from each place, from 0 to 1.
+    /// </summary>
+    private static float[] PaintOpenSky(IEnumerable<IReadOnlyList<Vector2>> houses, IEnumerable<(Vector2 Place, float Reach)> trees, Vector2 low, Vector2 step, int size)
+    {
+        var closed = new float[size * size];
+        foreach (var house in houses)
+        {
+            var from = Math.Max(0, (int)((house.Min(point => point.Y) - low.Y) / step.Y));
+            var to = Math.Min(size - 1, (int)((house.Max(point => point.Y) - low.Y) / step.Y));
+            for (var y = from; y <= to; y++)
+            {
+                var line = low.Y + ((y + 0.5f) * step.Y);
+                var cuts = Enumerable.Range(0, house.Count).Select(i => (A: house[i], B: house[(i + 1) % house.Count])).Where(wall => wall.A.Y > line != wall.B.Y > line)
+                    .Select(wall => ((wall.B.X - wall.A.X) * (line - wall.A.Y) / (wall.B.Y - wall.A.Y)) + wall.A.X).Order().ToArray();
+                for (var i = 0; i + 1 < cuts.Length; i += 2)
+                {
+                    var (first, last) = (Math.Clamp((int)((cuts[i] - low.X) / step.X), 0, size), Math.Clamp((int)((cuts[i + 1] - low.X) / step.X), 0, size));
+                    closed.AsSpan((y * size) + first, Math.Max(0, last - first)).Fill(1);
+                }
+            }
+        }
+
+        foreach (var (place, reach) in trees)
+        {
+            var (first, last) = ((place - low - new Vector2(reach)) / step, (place - low + new Vector2(reach)) / step);
+            for (var y = Math.Max(0, (int)first.Y); y <= Math.Min(size - 1, (int)last.Y); y++)
+            {
+                for (var x = Math.Max(0, (int)first.X); x <= Math.Min(size - 1, (int)last.X); x++)
+                {
+                    closed[(y * size) + x] = MathF.Max(closed[(y * size) + x], 0.45f);
+                }
+            }
+        }
+
+        // softens the border twice in each direction, which gives a round and wide shade
+        for (var pass = 0; pass < 4; pass++)
+        {
+            var source = closed;
+            var (along, across) = pass % 2 == 0 ? (1, size) : (size, 1);
+            closed = new float[size * size];
+            Parallel.For(0, size, line =>
+            {
+                for (var i = 0; i < size; i++)
+                {
+                    var sum = 0f;
+                    for (var near = -1; near <= 1; near++)
+                    {
+                        sum += source[(line * across) + (Math.Clamp(i + near, 0, size - 1) * along)];
+                    }
+
+                    closed[(line * across) + (i * along)] = sum / 3;
+                }
+            });
+        }
+
+        return [.. closed.Select(value => 1 - value)];
     }
 
     /// <summary>
@@ -109,25 +171,27 @@ public static class Images
     /// </summary>
     public static Texture2D PaintLeaves(GraphicsDevice device)
     {
-        const int size = 128;
+        const int size = 256;
         var random = new Random(5);
         var pixels = new Color[size * size];
-        for (var leaf = 0; leaf < 230; leaf++)
+        for (var leaf = 0; leaf < 330; leaf++)
         {
             var angle = random.NextSingle() * MathHelper.TwoPi;
-            var center = new Vector2(size / 2f) + (Car.GetForward(angle) * MathF.Sqrt(random.NextSingle()) * 52);
+            var center = new Vector2(size / 2f) + (Car.GetForward(angle) * MathF.Sqrt(random.NextSingle()) * 112);
             var along = Car.GetForward(random.NextSingle() * MathHelper.TwoPi);
-            var light = 0.62f + (random.NextSingle() * 0.38f);
-            for (var y = -9; y <= 9; y++)
+            var light = 0.55f + (random.NextSingle() * 0.45f);
+            for (var y = -14; y <= 14; y++)
             {
-                for (var x = -9; x <= 9; x++)
+                for (var x = -14; x <= 14; x++)
                 {
                     var offset = new Vector2(x, y);
-                    var (length, width) = (Vector2.Dot(offset, along) / 8, Vector2.Dot(offset, new Vector2(-along.Y, along.X)) / 3.6f);
+                    var (length, width) = (Vector2.Dot(offset, along) / 13, Vector2.Dot(offset, new Vector2(-along.Y, along.X)) / 6);
                     var place = center + offset;
                     if ((length * length) + (width * width) < 1 && place.X is >= 0 and < size && place.Y is >= 0 and < size)
                     {
-                        pixels[((int)place.Y * size) + (int)place.X] = new Color(light, light, light, 1);
+                        // darkens the vein in the middle of the leaf
+                        var tone = light * (MathF.Abs(width) < 0.14f ? 0.8f : 1);
+                        pixels[((int)place.Y * size) + (int)place.X] = new Color(tone, tone, tone, 1);
                     }
                 }
             }

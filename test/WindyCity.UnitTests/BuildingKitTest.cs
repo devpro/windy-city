@@ -1,0 +1,31 @@
+using AwesomeAssertions;
+using Microsoft.Xna.Framework;
+using Xunit;
+
+namespace WindyCity.UnitTests;
+
+public sealed class BuildingKitTest
+{
+    private static readonly BuildingKit s_kit = new(Path.Combine(AppContext.BaseDirectory, "Assets/Buildings"));
+
+    [Theory]
+    [InlineData(20, 21, 21, true)]
+    [InlineData(10, 21, 21, true)]
+    [InlineData(20, 7, 21, true)]
+    [InlineData(7, 7, 7, false)]
+    [InlineData(80, 60, 80, false)]
+    public void House_GetsAModelOnlyNearItsRealSize(float width, float height, float depth, bool isExpected)
+    {
+        var house = new Building(null, height, 0, null, null, [new(0, 0), new(width, 0), new(width, depth), new(0, depth)]);
+        s_kit.TryPlace(new PropBuilder(), house, new(width / 2, -10)).Should().Be(isExpected);
+    }
+
+    [Fact]
+    public void ModelsOfTheCity_KeepTheirFloorsAtTheHeightOfAPerson()
+    {
+        var map = CityMap.Load(Path.Combine(AppContext.BaseDirectory, "Assets/City/chicago.json"));
+        var scales = map.Buildings.Select(house => s_kit.FindScale(house, house.Outline[0] - new Vector2(0, 20))).OfType<Vector3>().ToArray();
+        scales.Should().HaveCountGreaterThan(300, "the city still has modelled houses");
+        scales.Should().OnlyContain(scale => MathF.Min(scale.X, MathF.Min(scale.Y, scale.Z)) > 0.7f && MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z)) < 1.45f);
+    }
+}
