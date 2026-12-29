@@ -18,6 +18,11 @@ public sealed record SampleOptions
     public IReadOnlyList<Keys> Hold { get; init; } = [];
 
     /// <summary>
+    /// Gets the size of the window, which may be larger than the screen, so that a small computer checks the picture of a large one.
+    /// </summary>
+    public (int Width, int Height) Size { get; init; } = (1280, 720);
+
+    /// <summary>
     /// Tells if the keys come from the command line, in which case the real keyboard and mouse are ignored.
     /// </summary>
     public bool IsScripted => ScreenshotPath is not null;
@@ -39,12 +44,20 @@ public sealed record SampleOptions
                 "--screenshot" => options with { ScreenshotPath = value },
                 "--frames" => options with { Frames = int.Parse(value) },
                 "--press" => options with { Press = ParseKeys(value) },
+                "--size" => options with { Size = ParseSize(value) },
                 "--hold" => options with { Hold = ParseKeys(value) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}")
             };
         }
 
         return options;
+    }
+
+    private static (int Width, int Height) ParseSize(string value)
+    {
+        return value.Split('x') is [var width, var height] && int.TryParse(width, out var wide) && int.TryParse(height, out var high) && wide > 0 && high > 0
+            ? (wide, high)
+            : throw new ArgumentException($"Size {value} is not like 1280x720");
     }
 
     private static Keys[] ParseKeys(string value)

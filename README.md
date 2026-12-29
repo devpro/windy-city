@@ -57,6 +57,18 @@ The rivals always drive in Easy.
 
 While the car rolls back, the throttle brakes it first, and then drives ahead.
 
+## Picture
+
+**Video**, in the menu and in the pause, sets the picture for the computer:
+
+- **Quality**: Light suits a small computer, Balanced a common one, and Beautiful a strong graphics card.
+  The game starts with Beautiful.
+- **Resolution**: one of those of the screen on which the game is, or Automatic, which follows the screen.
+  In full screen, the city is drawn at this resolution and the texts stay sharp.
+- **Picture**: from 50% to 150% of the resolution, but a 4K picture stays at 100% at most.
+- **Edges**, **Shadows** and **Details**: each part of the quality alone.
+- **Frame rate** and **Screen**: show the pictures per second, and switch to full screen.
+
 ## Life in the city
 
 Taxis, cars, vans, trucks, buses, ambulances and the police drive on the real streets, in the real directions.

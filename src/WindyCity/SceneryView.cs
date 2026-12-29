@@ -9,10 +9,10 @@ namespace WindyCity;
 /// </summary>
 public sealed class SceneryView : IDisposable
 {
-    // is how far a square shows the models, in meters
+    // is how far a square shows the models with the fewest details, in meters
     private const float NearSquares = 60;
 
-    // is how far a tree has all its leaves, in meters
+    // is how far a tree has all its leaves with the fewest details, in meters
     private const float NearTrees = 32;
 
     private readonly Dictionary<ThingKind, Model> _models;
@@ -28,6 +28,11 @@ public sealed class SceneryView : IDisposable
         var (far, farTrees) = (scenery.Far.BuildSquares(device), scenery.FarTrees.BuildSquares(device));
         _squares = [.. scenery.Things.Select(square => (Scenery.GetBox(square.Key), square.Value.OrderBy(thing => thing.Kind).ToArray(), far.GetValueOrDefault(square.Key), farTrees.GetValueOrDefault(square.Key)))];
     }
+
+    /// <summary>
+    /// Gets or sets how much farther the models are seen, from 1.
+    /// </summary>
+    public float Reach { get; set; } = 1;
 
     /// <summary>
     /// Reads the parts of a model, from the most detailed form to the simplest one.
@@ -56,7 +61,7 @@ public sealed class SceneryView : IDisposable
     /// </summary>
     public void DrawFar(Vector3 eye, Func<BoundingBox, bool> isSeen, Action<IEnumerable<Mesh>> draw)
     {
-        draw(_squares.Where(square => square.Far is not null && !IsNear(square.Box, eye) && isSeen(square.Box)).OrderBy(square => GetDistance(square.Box, eye)).Select(square => square.Far!));
+        draw(_squares.Where(square => square.Far is not null && !IsNear(square.Box, eye, Reach) && isSeen(square.Box)).OrderBy(square => GetDistance(square.Box, eye)).Select(square => square.Far!));
     }
 
     public void Draw(Effect effect, Vector3 eye, BoundingFrustum frustum)
@@ -101,9 +106,9 @@ public sealed class SceneryView : IDisposable
         effect.CurrentTechnique.Passes[0].Apply();
     }
 
-    private static bool IsNear(BoundingBox box, Vector3 eye)
+    private static bool IsNear(BoundingBox box, Vector3 eye, float reach)
     {
-        return GetDistance(box, eye) < NearSquares;
+        return GetDistance(box, eye) < NearSquares * reach;
     }
 
     private static float GetDistance(BoundingBox box, Vector3 place)
@@ -115,7 +120,7 @@ public sealed class SceneryView : IDisposable
     {
         effect.Parameters["ColorMap"].SetValue(_farTrees);
         SetWorld(effect, technique, Matrix.Identity);
-        foreach (var square in _squares.Where(square => square.FarTrees is not null && (hasAll || !IsNear(square.Box, eye)) && frustum.Intersects(square.Box)).OrderBy(square => GetDistance(square.Box, eye)))
+        foreach (var square in _squares.Where(square => square.FarTrees is not null && (hasAll || !IsNear(square.Box, eye, Reach)) && frustum.Intersects(square.Box)).OrderBy(square => GetDistance(square.Box, eye)))
         {
             square.FarTrees!.Draw();
         }
@@ -123,10 +128,12 @@ public sealed class SceneryView : IDisposable
 
     private void DrawModels(Effect effect, Vector3 eye, BoundingFrustum frustum, string solid, string leaves, bool isShadow)
     {
-        var seen = _squares.Where(square => IsNear(square.Box, eye) && frustum.Intersects(square.Box)).SelectMany(square => square.Things)
+        // keeps the shortest distance for the shadows, because the sharp map ends before it
+        var reach = isShadow ? 1 : Reach;
+        var seen = _squares.Where(square => IsNear(square.Box, eye, reach) && frustum.Intersects(square.Box)).SelectMany(square => square.Things)
             .Where(thing => frustum.Intersects(_models[thing.Kind].Bounds.Transform(thing.World)))
             // throws the shadow of the simple tree, whose leaves are fewer and larger
-            .GroupBy(thing => (thing.Kind, Form: isShadow || Vector3.Distance(thing.World.Translation, eye) > NearTrees ? _models[thing.Kind].Forms.Length - 1 : 0));
+            .GroupBy(thing => (thing.Kind, Form: isShadow || Vector3.Distance(thing.World.Translation, eye) > NearTrees * reach ? _models[thing.Kind].Forms.Length - 1 : 0));
         foreach (var group in seen)
         {
             foreach (var part in _models[group.Key.Kind].Forms[group.Key.Form])

@@ -6,25 +6,23 @@ namespace SampleKit;
 
 public abstract class SampleGame : Game
 {
-    private const int WindowWidth = 1280;
-    private const int WindowHeight = 720;
-
     // slows the game down under 30 frames per second, because a long step would let things pass through each other
     private const float LongestStep = 1 / 30f;
 
     private readonly SampleOptions _options;
     private readonly GraphicsDeviceManager _graphics;
     private int _updates;
-    private int _windowWidth = WindowWidth;
-    private int _windowHeight = WindowHeight;
+    private int _windowWidth;
+    private int _windowHeight;
 
     protected SampleGame(string title, SampleOptions options)
     {
         _options = options;
+        (_windowWidth, _windowHeight) = options.Size;
         _graphics = new GraphicsDeviceManager(this)
         {
-            PreferredBackBufferWidth = WindowWidth,
-            PreferredBackBufferHeight = WindowHeight,
+            PreferredBackBufferWidth = _windowWidth,
+            PreferredBackBufferHeight = _windowHeight,
             // keeps the resolution and the refresh rate of the desktop in full screen
             HardwareModeSwitch = false,
             SynchronizeWithVerticalRetrace = true,
@@ -73,6 +71,13 @@ public abstract class SampleGame : Game
     protected bool ReadsInput { get; set; } = true;
 
     protected bool IsFullScreen => _graphics.IsFullScreen;
+
+    /// <summary>
+    /// Gets the size of the screen on which the window stands.
+    /// </summary>
+    protected static (int Width, int Height) DisplaySize => (GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width, GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height);
+
+    protected static IEnumerable<(int Width, int Height)> DisplayModes => GraphicsAdapter.DefaultAdapter.SupportedDisplayModes.Select(mode => (mode.Width, mode.Height));
 
     protected Color Background { get; set; } = Color.Black;
 

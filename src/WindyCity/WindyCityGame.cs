@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -15,7 +16,7 @@ public sealed partial class WindyCityGame : SampleGame
     private const int StartPlace = -22;
     private const int MapWidth = 232;
     private const int MapHeight = 190;
-    private const int MenuLine = 32;
+    private const int MenuLine = 30;
 
     // is the distance from a start at which the free drive offers its race, in meters
     private const float StartReach = 40;
@@ -38,11 +39,18 @@ public sealed partial class WindyCityGame : SampleGame
     private static readonly string[] s_places = ["1st", "2nd", "3rd", "4th"];
 
     private readonly bool _isScripted;
+    private readonly (int Width, int Height) _windowSize;
     private readonly float[] _lengths = [.. Track.All.Select(track => Circuit.FindCenter(track.Bends).Length * Circuit.Spacing)];
     private Circuit[] _circuits;
     private readonly Menu _mainMenu;
     private readonly Menu _pauseMenu;
     private readonly Menu _endMenu;
+    private readonly Menu _videoMenu;
+    private readonly SaveFile<VideoSettings>? _videoFile;
+    private readonly Stopwatch _clockOfRate = Stopwatch.StartNew();
+    private VideoSettings _video;
+    private int _drawn;
+    private int _rate;
     private Circuit _circuit;
     private Car _car;
     private LapClock _clock;
@@ -84,6 +92,7 @@ public sealed partial class WindyCityGame : SampleGame
     private bool _isOver;
     private readonly CarPose[] _poses = [new(), new(), new(), new()];
     private bool _isReading;
+    private bool _isVideoOpen;
     private bool _isStickHeld;
     private int _model;
     private int _paint;
@@ -103,9 +112,13 @@ public sealed partial class WindyCityGame : SampleGame
         : base("Windy City", options)
     {
         _isScripted = options.IsScripted;
+        _windowSize = options.Size;
         // starts an empty visit for a picture, or two runs would differ
         _tourFile = _isScripted ? null : TourFile.CreateDefault();
         _tour = new Tour(Tour.Chicago, _tourFile?.Load() ?? []);
+        _videoFile = _isScripted ? null : SaveFile<VideoSettings>.CreateDefault("windy-city-video");
+        // draws no more pixels than the screen has for a picture, so that it is made fast on every computer
+        _video = _isScripted ? VideoSettings.Beautiful with { Picture = 100 } : _videoFile?.Load()?.Repair() ?? VideoSettings.Beautiful;
         _built = _track;
         _circuits = CreateCircuits(_track);
         _circuit = _circuits[0];
@@ -113,6 +126,7 @@ public sealed partial class WindyCityGame : SampleGame
         var driving = new MenuItem("Driving", GetValue: () => $"{_handling}", Change: ChangeHandling);
         var weather = new MenuItem("Weather", GetValue: () => $"{_weather.Sky}", Change: ChangeSky);
         var time = new MenuItem("Time", GetValue: () => _weather.IsNight ? "Night" : "Day", Change: _ => SetWeather(_weather with { IsNight = !_weather.IsNight }));
+        var video = new MenuItem("Video", OpenVideo);
         _mainMenu = new Menu(
             "Windy City",
             new MenuItem("Race", () => Start(Mode.Race)),
@@ -128,6 +142,7 @@ public sealed partial class WindyCityGame : SampleGame
             new MenuItem("Rivals", GetValue: () => s_levels[_level].Name, Change: step => _level = (_level + step + s_levels.Length) % s_levels.Length),
             new MenuItem("Laps", GetValue: () => $"{_laps}", Change: step => _laps = ((_laps - 1 + step + 5) % 5) + 1),
             new MenuItem("Vibration", GetValue: () => _hasVibration ? "On" : "Off", Change: ChangeVibration),
+            video,
             new MenuItem("Controls", () => _isReading = true),
             new MenuItem("Quit", Exit));
         _pauseMenu = new Menu(
@@ -136,9 +151,21 @@ public sealed partial class WindyCityGame : SampleGame
             driving,
             weather,
             time,
+            video,
             new MenuItem("Start again", () => Start(_mode)),
             new MenuItem("Main menu", OpenMainMenu));
         _endMenu = new Menu("", new MenuItem("Race again", () => Start(Mode.Race)), new MenuItem("Next circuit", StartNext), new MenuItem("Main menu", OpenMainMenu));
+        _videoMenu = new Menu(
+            "Video",
+            new MenuItem("Quality", GetValue: () => _video.GetLevel(), Change: step => SetVideo(_video.TurnLevel(step))),
+            new MenuItem("Resolution", GetValue: () => _video.Height == 0 ? "Automatic" : $"{_video.Width}x{_video.Height}", Change: ChangeResolution),
+            new MenuItem("Picture", GetValue: () => $"{_video.Picture}%", Change: step => SetVideo(_video.TurnPicture(step))),
+            new MenuItem("Edges", GetValue: () => _video.Edges == 0 ? "Off" : $"{_video.Edges}x", Change: step => SetVideo(_video.TurnEdges(step))),
+            new MenuItem("Shadows", GetValue: () => _video.Shadows switch { 1024 => "Simple", 2048 => "Fine", _ => "Finest" }, Change: step => SetVideo(_video.TurnShadows(step))),
+            new MenuItem("Details", GetValue: () => _video.Details switch { 100 => "Near", 150 => "Far", _ => "Farthest" }, Change: step => SetVideo(_video.TurnDetails(step))),
+            new MenuItem("Frame rate", GetValue: () => _video.ShowsRate ? "Shown" : "Hidden", Change: _ => SetVideo(_video with { ShowsRate = !_video.ShowsRate })),
+            new MenuItem("Screen", GetValue: () => IsFullScreen ? "Full" : "Window", Change: _ => ToggleFullScreen()),
+            new MenuItem("Back", () => _isVideoOpen = false));
         _clock = new LapClock(_circuit.Count, StartPlace);
         // stops the lap first, so that one key never loses it
         LeavesOnEscape = false;
@@ -151,6 +178,20 @@ public sealed partial class WindyCityGame : SampleGame
         Input.Map(Buttons.Back, Keys.M);
         Input.Map(Buttons.RightStick, Keys.F11);
         Restart();
+    }
+
+    protected override void Initialize()
+    {
+        base.Initialize();
+        if (_video.Height > 0)
+        {
+            SetWindowSize(_video.Width, _video.Height);
+        }
+
+        if (_video.IsFullScreen)
+        {
+            ToggleFullScreen();
+        }
     }
 
     protected override void LoadContent()
@@ -215,7 +256,7 @@ public sealed partial class WindyCityGame : SampleGame
         (_obstacles, _pavement) = (city.Obstacles, city.Pavement);
         // frees the old city first, because two of them take much memory
         _city?.Dispose();
-        _city = new CityRenderer(GraphicsDevice, Path.Combine(AppContext.BaseDirectory, "Assets"), city);
+        _city = new CityRenderer(GraphicsDevice, Path.Combine(AppContext.BaseDirectory, "Assets"), city) { Video = _video };
         _life = new CityLife(city, new Random(5));
         _guide = new Guide(new RoutePlanner(_map.Streets.Where(street => street.Points.All(IsInside)), place => city.Obstacles.FindWayBack(place, 1.1f) is null));
         StartLife();
@@ -246,6 +287,12 @@ public sealed partial class WindyCityGame : SampleGame
 
     protected override void Step(float elapsed)
     {
+        // remembers the full screen here, because F11 changes it too
+        if (_video.IsFullScreen != IsFullScreen)
+        {
+            SetVideo(_video with { IsFullScreen = IsFullScreen });
+        }
+
         if (_building is not null)
         {
             Shake(null, elapsed);
@@ -454,6 +501,20 @@ public sealed partial class WindyCityGame : SampleGame
             return true;
         }
 
+        if (_isVideoOpen)
+        {
+            if (isBack)
+            {
+                _isVideoOpen = false;
+            }
+            else
+            {
+                ReadChoice(_videoMenu);
+            }
+
+            return true;
+        }
+
         if (isBack && _isPaused)
         {
             _isPaused = false;
@@ -565,6 +626,26 @@ public sealed partial class WindyCityGame : SampleGame
         }
     }
 
+    private void OpenVideo()
+    {
+        _isVideoOpen = true;
+        _videoMenu.Reset();
+    }
+
+    private void ChangeResolution(int step)
+    {
+        SetVideo(_video.TurnResolution(step, VideoSettings.FindResolutions(DisplayModes, DisplaySize)));
+        // changes the window only, because the full screen keeps the pixels of the screen, on which the texts stay sharp
+        var (width, height) = _video.Height > 0 ? (_video.Width, _video.Height) : _windowSize;
+        SetWindowSize(width, height);
+    }
+
+    private void SetVideo(VideoSettings video)
+    {
+        _city.Video = _video = video;
+        _videoFile?.Save(video);
+    }
+
     private void ChangeAmount(int step)
     {
         _amount = (_amount + step + CityLife.AmountCount) % CityLife.AmountCount;
@@ -623,6 +704,7 @@ public sealed partial class WindyCityGame : SampleGame
         }
 
         DrawFall(view, projection, eye);
+        _city.Finish();
     }
 
     private void DrawTraces(Matrix view, Matrix projection, Vector3 eye)
@@ -686,6 +768,7 @@ public sealed partial class WindyCityGame : SampleGame
     protected override void DrawHud()
     {
         var (width, height) = (ScreenWidth, ScreenHeight);
+        DrawRate(width);
         if (_building is not null)
         {
             DrawNote(width / 2f, (height / 2f) - 30, $"Closing the streets for {Track.All[_track].Name}...", 3);
@@ -698,6 +781,10 @@ public sealed partial class WindyCityGame : SampleGame
             if (_isReading)
             {
                 DrawControls(70, 60);
+            }
+            else if (_isVideoOpen)
+            {
+                DrawVideo(70, 60);
             }
             else
             {
@@ -740,7 +827,11 @@ public sealed partial class WindyCityGame : SampleGame
                 break;
         }
 
-        if (_isPaused)
+        if (_isPaused && _isVideoOpen)
+        {
+            DrawVideo((width / 2f) - 240, (height / 2f) - 200);
+        }
+        else if (_isPaused)
         {
             DrawMenu(_pauseMenu, (width / 2f) - 200, (height / 2f) - 160, 400);
         }
@@ -761,6 +852,44 @@ public sealed partial class WindyCityGame : SampleGame
                     ? $"Triggers: drive and brake   A: hand brake   Y: back on the road   RB: view   Back: map   {(_mode == Mode.Free ? "Right stick" : "X")}: {view}"
                     : $"Arrows: drive   Space: hand brake   R: back on the road   C: view   M: map   {(_mode == Mode.Free ? "Q, E, T" : "L")}: {view}",
                 1);
+        }
+    }
+
+    private void DrawVideo(float x, float y)
+    {
+        DrawMenu(_videoMenu, x, y, 480);
+        var hint = _videoMenu.Items[_videoMenu.Index].Label switch
+        {
+            "Quality" => "Beautiful needs a strong card",
+            "Resolution" => "Automatic follows the screen",
+            "Picture" => "Over 100% is smoother, but slower",
+            "Edges" => "Less stairs on the edges",
+            "Shadows" => "How sharp the shadows are",
+            "Details" => "How far trees are real models",
+            "Frame rate" => "60 or more is smooth",
+            "Screen" => "F11 does it too",
+            _ => ""
+        };
+        Hud.Text(hint, x + 28, y + 68, new Color(176, 206, 222), 2);
+    }
+
+    /// <summary>
+    /// Counts the pictures of each half second, and shows them for a full one.
+    /// </summary>
+    private void DrawRate(int width)
+    {
+        _drawn++;
+        if (_clockOfRate.Elapsed.TotalSeconds >= 0.5)
+        {
+            _rate = (int)Math.Round(_drawn / _clockOfRate.Elapsed.TotalSeconds);
+            _drawn = 0;
+            _clockOfRate.Restart();
+        }
+
+        if (_video.ShowsRate)
+        {
+            var text = $"{_rate} fps";
+            Hud.Text(text, width - 12 - Hud.Measure(text, 2), 8, Color.White, 2);
         }
     }
 
@@ -796,6 +925,7 @@ public sealed partial class WindyCityGame : SampleGame
                 _ => "Real tyres, no help at all"
             },
             "Vibration" => _hasVibration ? "The pad shakes when you switch it on" : "The pad stays still",
+            "Video" => "For a small or a strong computer",
             "Rivals" => "How fast they drive",
             "Laps" => $"{_lengths[_track] * _laps / 1000:0.0} km in a race",
             _ => "The streets of Chicago"
@@ -894,7 +1024,7 @@ public sealed partial class WindyCityGame : SampleGame
     /// <param name="first">The height of the first line in the panel, below what else is written there.</param>
     private void DrawMenu(Menu menu, float x, float y, float width, string? title = null, int? first = null)
     {
-        first ??= menu == _mainMenu ? 112 : 76;
+        first ??= menu == _mainMenu || menu == _videoMenu ? 112 : 76;
         var isPad = Input.Device == InputDevice.GamePad;
         Hud.Rectangle(x, y, width, first.Value + (menu.Items.Count * MenuLine) + 44, s_back * 0.9f);
         Hud.Text(title ?? menu.Title, x + 28, y + 22, Color.White, 5);

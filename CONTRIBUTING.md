@@ -16,6 +16,7 @@ Option                | Effect
 `--seed 1`            | Replays the same random numbers
 `--screenshot <file>` | Ignores the keyboard, saves a PNG file, then exits
 `--frames 120`        | Sets the number of updates before the screenshot
+`--size 3840x2160`    | Sets the size of the window, which may be larger than the screen
 `--press Left,F`      | Presses keys one after the other, before the screenshot
 `--hold Up,Space`     | Keeps keys down until the screenshot
 
@@ -29,6 +30,7 @@ File                                             | Role
 `Garage.cs`                                      | Reads the model of each car once
 `CarDynamics.cs`, `Tyre.cs`                      | Follow each axle and its grip, for Sport and Real
 `Weather.cs`, `Precipitation.cs`                 | Choose the light and the grip, and let rain and snow fall
+`VideoSettings.cs`, `SaveFile.cs`                | Choose how much the picture costs, and keep the choices on the disk
 `TyreTraces.cs`                                  | Remembers the marks and the smoke of the tyres
 `Contact.cs`, `Driver.cs`                        | Keep the cars out of the walls and of each other, and drive the rivals
 `Race.cs`, `LapClock.cs`                         | Run the race with its rivals, and measure the laps

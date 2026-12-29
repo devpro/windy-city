@@ -8,8 +8,6 @@ namespace WindyCity;
 /// </summary>
 public sealed class CityRenderer : IDisposable
 {
-    private const int ShadowSize = 2048;
-
     // is fifty degrees high in the south-west, so that the streets that go north get some sun
     private static readonly Vector3 s_sun = Vector3.Normalize(new Vector3(-0.42f, 0.78f, 0.5f));
 
@@ -40,8 +38,11 @@ public sealed class CityRenderer : IDisposable
 
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
-    private readonly RenderTarget2D _nearMap;
-    private readonly RenderTarget2D _farMap;
+    private readonly SpriteBatch _screen;
+    private RenderTarget2D? _nearMap;
+    private RenderTarget2D? _farMap;
+    private RenderTarget2D? _scene;
+    private int _edges;
     private readonly Dictionary<string, Texture2D> _images = [];
     private readonly Dictionary<string, Vector3> _balances = [];
     private readonly List<Mesh> _solids;
@@ -72,8 +73,7 @@ public sealed class CityRenderer : IDisposable
     {
         _device = device;
         _effect = new Effect(device, File.ReadAllBytes(Path.Combine(assets, "Shaders/City.mgfxo")));
-        _nearMap = new RenderTarget2D(device, ShadowSize, ShadowSize, false, SurfaceFormat.Single, DepthFormat.Depth24);
-        _farMap = new RenderTarget2D(device, ShadowSize, ShadowSize, false, SurfaceFormat.Single, DepthFormat.Depth24);
+        _screen = new SpriteBatch(device);
         foreach (var file in Directory.GetFiles(Path.Combine(assets, "Ground"), "*.jpg"))
         {
             var name = Path.GetFileNameWithoutExtension(file);
@@ -115,6 +115,8 @@ public sealed class CityRenderer : IDisposable
 
     public Weather Weather { get; set; } = new(Sky.Sun, false);
 
+    public VideoSettings Video { get; set; } = VideoSettings.Beautiful;
+
     /// <summary>
     /// Gets or sets if the walls of the race stand beside the circuit.
     /// </summary>
@@ -150,13 +152,18 @@ public sealed class CityRenderer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Draws the city on a picture of its own size. What is drawn next goes on the same picture, until <see cref="Finish"/>.
+    /// </summary>
     public void Draw(Matrix view, Matrix projection, Vector3 eye, Vector3 focus, Vector3 forward, IReadOnlyList<(CarView View, CarPose Pose)> cars, float time, LifeView? lifeView = null, CityLife? life = null)
     {
-        var near = CreateShadow(focus, 26);
-        var far = CreateShadow(focus + (forward * 170), 300);
-        DrawShadows(_nearMap, near, cars, new Vector2(focus.X, focus.Z), lifeView, life);
-        DrawShadows(_farMap, far, []);
-        _device.SetRenderTarget(null);
+        var (nearMap, farMap, scene) = PrepareTargets();
+        _scenery.Reach = Video.Details / 100f;
+        var near = CreateShadow(focus, 26, nearMap.Width);
+        var far = CreateShadow(focus + (forward * 170), 300, farMap.Width);
+        DrawShadows(nearMap, near, cars, new Vector2(focus.X, focus.Z), lifeView, life);
+        DrawShadows(farMap, far, []);
+        _device.SetRenderTarget(scene);
         _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Gray, 1, 0);
 
         // turns around the eye only, and lets the shader move the city to it
@@ -169,8 +176,9 @@ public sealed class CityRenderer : IDisposable
         _effect.Parameters["Time"].SetValue(time);
         _effect.Parameters["NearShadow"].SetValue(near);
         _effect.Parameters["FarShadow"].SetValue(far);
-        _effect.Parameters["NearMap"].SetValue(_nearMap);
-        _effect.Parameters["FarMap"].SetValue(_farMap);
+        _effect.Parameters["NearMap"].SetValue(nearMap);
+        _effect.Parameters["FarMap"].SetValue(farMap);
+        _effect.Parameters["ShadowSize"].SetValue((float)nearMap.Width);
         _device.RasterizerState = RasterizerState.CullNone;
         _device.BlendState = BlendState.Opaque;
 
@@ -302,6 +310,17 @@ public sealed class CityRenderer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Brings the picture to the size of the screen, where the texts are drawn next.
+    /// </summary>
+    public void Finish()
+    {
+        _device.SetRenderTarget(null);
+        _screen.Begin(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone);
+        _screen.Draw(_scene, _device.Viewport.Bounds, Color.White);
+        _screen.End();
+    }
+
     public void Dispose()
     {
         foreach (var mesh in new[] { _solids, _fences, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
@@ -316,9 +335,41 @@ public sealed class CityRenderer : IDisposable
             image.Dispose();
         }
 
-        _nearMap.Dispose();
-        _farMap.Dispose();
+        _nearMap?.Dispose();
+        _farMap?.Dispose();
+        _scene?.Dispose();
+        _screen.Dispose();
         _effect.Dispose();
+    }
+
+    /// <summary>
+    /// Makes the shadow maps and the picture again when the settings or the size of the screen change.
+    /// </summary>
+    private (RenderTarget2D Near, RenderTarget2D Far, RenderTarget2D Scene) PrepareTargets()
+    {
+        if (_nearMap is null || _farMap is null || _nearMap.Width != Video.Shadows)
+        {
+            _nearMap?.Dispose();
+            _farMap?.Dispose();
+            (_nearMap, _farMap) = (CreateMap(), CreateMap());
+        }
+
+        var (width, height) = Video.GetSize(_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight);
+        // compares with the wish, because a graphics card may give fewer samples than asked for
+        if (_scene is null || _scene.Width != width || _scene.Height != height || _edges != Video.Edges)
+        {
+            _scene?.Dispose();
+            _edges = Video.Edges;
+            // has a stencil, with which the river and the roads are cut out of the ground
+            _scene = new RenderTarget2D(_device, width, height, false, SurfaceFormat.Color, DepthFormat.Depth24Stencil8, _edges, RenderTargetUsage.DiscardContents);
+        }
+
+        return (_nearMap, _farMap, _scene);
+
+        RenderTarget2D CreateMap()
+        {
+            return new RenderTarget2D(_device, Video.Shadows, Video.Shadows, false, SurfaceFormat.Single, DepthFormat.Depth24);
+        }
     }
 
     /// <summary>
@@ -358,12 +409,12 @@ public sealed class CityRenderer : IDisposable
     /// <summary>
     /// Looks at a place from the sun.
     /// </summary>
-    private static Matrix CreateShadow(Vector3 focus, float radius)
+    private static Matrix CreateShadow(Vector3 focus, float radius, int size)
     {
         var turn = Matrix.CreateLookAt(Vector3.Zero, -s_sun, Vector3.Up);
         var place = Vector3.Transform(focus, turn);
         // moves by whole pixels of the map, or the shadows would tremble while the car drives
-        var pixel = 2 * radius / ShadowSize;
+        var pixel = 2 * radius / size;
         place = new Vector3(MathF.Floor(place.X / pixel) * pixel, MathF.Floor(place.Y / pixel) * pixel, place.Z);
         return turn * Matrix.CreateOrthographicOffCenter(
             place.X - radius, place.X + radius, place.Y - radius, place.Y + radius, -place.Z - 900, -place.Z + 600);

@@ -73,7 +73,8 @@ sampler2D FarSampler = sampler_state { Texture = <FarMap>; MinFilter = Point; Ma
 
 sampler2D LampSampler = sampler_state { Texture = <LampMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
 
-#define SHADOW_SIZE 2048.0
+// is the width of a shadow map, in pixels
+float ShadowSize;
 
 struct CityInput
 {
@@ -273,7 +274,7 @@ float ReadShadow(sampler2D map, float4x4 projection, float3 place, float bias, o
     float2 uv = position.xy * float2(0.5, -0.5) + 0.5;
     float2 border = abs(position.xy);
     inside = 1 - smoothstep(0.88, 0.98, max(border.x, border.y));
-    float2 pixel = uv * SHADOW_SIZE - 0.5;
+    float2 pixel = uv * ShadowSize - 0.5;
     float2 start = GetCell(pixel);
     float2 share = pixel - start;
     float depth = position.z - bias;
@@ -283,10 +284,10 @@ float ReadShadow(sampler2D map, float4x4 projection, float3 place, float bias, o
     for (int y = 0; y < 4; y++)
     {
         float4 row;
-        row.x = tex2Dlod(map, float4((start + float2(-1, y - 1) + 0.5) / SHADOW_SIZE, 0, 0)).r;
-        row.y = tex2Dlod(map, float4((start + float2(0, y - 1) + 0.5) / SHADOW_SIZE, 0, 0)).r;
-        row.z = tex2Dlod(map, float4((start + float2(1, y - 1) + 0.5) / SHADOW_SIZE, 0, 0)).r;
-        row.w = tex2Dlod(map, float4((start + float2(2, y - 1) + 0.5) / SHADOW_SIZE, 0, 0)).r;
+        row.x = tex2Dlod(map, float4((start + float2(-1, y - 1) + 0.5) / ShadowSize, 0, 0)).r;
+        row.y = tex2Dlod(map, float4((start + float2(0, y - 1) + 0.5) / ShadowSize, 0, 0)).r;
+        row.z = tex2Dlod(map, float4((start + float2(1, y - 1) + 0.5) / ShadowSize, 0, 0)).r;
+        row.w = tex2Dlod(map, float4((start + float2(2, y - 1) + 0.5) / ShadowSize, 0, 0)).r;
         float4 lit = step(depth, row);
         rows[y] = dot(lit, float4(1 - share.x, 1, 1, share.x)) / 3;
     }
