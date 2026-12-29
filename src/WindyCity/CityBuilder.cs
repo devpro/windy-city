@@ -94,7 +94,6 @@ public sealed class CityBuilder
 
         _signs = assets is null ? null : new Signs(Props, File.ReadAllBytes(Path.Combine(assets, "Signs/letters.png")));
         AddBuildings(assets is null ? null : new BuildingKit(Path.Combine(assets, "Buildings")));
-        AddHancock();
         AddSuburbs();
         AddRailway();
         AddBridges();
@@ -322,12 +321,6 @@ public sealed class CityBuilder
         var drawn = new List<Building>();
         foreach (var building in _map.Buildings)
         {
-            if (building is { Name: "Willis Tower", Height: > 500 })
-            {
-                AddAntenna(building.Outline, building.Height);
-                continue;
-            }
-
             // leaves out the houses that have a model, the parts that the map draws inside them, and the canopies that hang on them
             var middle = building.Outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / building.Outline.Length;
             if (building.Base > 0 && building.Height - building.Base < 1.5f)
@@ -348,7 +341,11 @@ public sealed class CityBuilder
                 continue;
             }
 
-            if (building.Kind == BuildingKind.House)
+            if (AddFamousTower(building) is { } rest)
+            {
+                drawn.AddRange(rest);
+            }
+            else if (building.Kind == BuildingKind.House)
             {
                 drawn.Add(building);
             }
@@ -368,6 +365,34 @@ public sealed class CityBuilder
         }
 
         AddShopSigns([.. drawn.Where(building => building.Base == 0 && building.Height > 6 && !BuildingKit.IsInPark(building))]);
+    }
+
+    /// <summary>
+    /// Adds what a famous building has of its own, and gives back what is left to draw as a house. Gives null for all the others.
+    /// </summary>
+    private Building[]? AddFamousTower(Building building)
+    {
+        switch (building)
+        {
+            case { Name: "Willis Tower", Height: > 500 }:
+                FamousTowers.AddWillisAntenna(Solids, building.Outline, building.Height);
+                return [];
+            case { Name: "875 N Michigan" }:
+                FamousTowers.AddHancock(Solids, building.Outline, building.Height);
+                return [];
+            case { Name: "Wrigley Building", Height: > 100 }:
+                FamousTowers.AddWrigleyCrown(Solids, building.Outline, building.Height);
+                return [building with { Height = FamousTowers.WrigleyCrown }];
+            case { Name: "Marina City 1" or "Marina City 2", Base: > 0 }:
+                FamousTowers.AddMarinaFlats(Solids, building.Outline, building.Base, building.Height);
+                return [];
+            case { Name: "Marina City 1" or "Marina City 2", Height: < 170 }:
+                // goes up to the flats only, which have their own outline
+                FamousTowers.AddMarinaGarage(Solids, building.Outline, 55);
+                return [];
+            default:
+                return null;
+        }
     }
 
     /// <summary>
@@ -613,70 +638,6 @@ public sealed class CityBuilder
     }
 
     /// <summary>
-    /// Adds an antenna of the Willis Tower, which gets thinner in steps. The map knows its widest part only.
-    /// </summary>
-    private void AddAntenna(Vector2[] outline, float top)
-    {
-        const float roof = 440;
-        var center = outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / outline.Length;
-        (float Part, float Width)[] steps = [(0.32f, 1), (0.64f, 0.66f), (0.94f, 0.36f), (1, 0.12f)];
-        var low = roof;
-        foreach (var (part, width) in steps)
-        {
-            var high = MathHelper.Lerp(roof, top, part);
-            Vector2[] ring = [.. outline.Select(point => center + ((point - center) * width))];
-            for (var i = 0; i < ring.Length; i++)
-            {
-                var (a, b) = (ring[i], ring[(i + 1) % ring.Length]);
-                // glows a little, because lamps on the roof light the antennas at night
-                Solids.Quad(At(a, low), At(b, low), At(b, high), At(a, high), Vector3.Normalize(At(((a + b) / 2) - center)), s_white, Plain(0.6f, 0, 0.03f));
-            }
-
-            Solids.Flat(ring, high, s_white, Plain());
-            low = high;
-        }
-    }
-
-    /// <summary>
-    /// Builds the Hancock tower by hand, because it stands north of the map and closes the view of Michigan Avenue.
-    /// </summary>
-    private void AddHancock()
-    {
-        var black = new Color(34, 33, 34);
-        var center = new Vector2(340, -2204);
-        const float height = 344;
-        Vector2[] corners = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
-        var (low, high) = (new Vector2(25, 40), new Vector2(15, 24.5f));
-        for (var i = 0; i < 4; i++)
-        {
-            var (one, two) = (corners[i], corners[(i + 1) % 4]);
-            var normal = Vector3.Normalize(At((one + two) / 2, 0.05f));
-            var width = Vector2.Distance(one * low, two * low);
-            Solids.Quad(
-                Get(one, 0), Get(two, 0), Get(two, height), Get(one, height), normal, black, new Vector4(3, 3.4f, 0.7f, 0.6f), default, new Vector2(MathF.Round(width / 3) * 3, height));
-            // draws the crosses that hold the tower
-            for (var floor = 0; floor < 5; floor++)
-            {
-                var (from, to) = (floor * height / 5, (floor + 1) * height / 5);
-                Solids.Beam(Get(one * 1.02f, from), Get(two * 1.02f, to), 2, 2, new Color(58, 56, 56), Plain(0.5f, 0.3f));
-                Solids.Beam(Get(two * 1.02f, from), Get(one * 1.02f, to), 2, 2, new Color(58, 56, 56), Plain(0.5f, 0.3f));
-            }
-        }
-
-        Solids.Flat([.. corners.Select(corner => center + (corner * high))], height, black, Plain());
-        foreach (var side in new[] { -12, 12 })
-        {
-            Solids.Beam(At(center + new Vector2(0, side), height), At(center + new Vector2(0, side), height + 60), 3.4f, 3.4f, new Color(190, 188, 184), Plain());
-            Solids.Beam(At(center + new Vector2(0, side), height + 60), At(center + new Vector2(0, side), height + 112), 1.4f, 1.4f, new Color(150, 80, 70), Plain());
-        }
-
-        Vector3 Get(Vector2 corner, float at)
-        {
-            return At(center + (corner * Vector2.Lerp(low, high, at / height)), at);
-        }
-    }
-
-    /// <summary>
     /// Fills the land around the map with plain blocks, so that no street ends in an empty field.
     /// </summary>
     private void AddSuburbs()
@@ -689,7 +650,7 @@ public sealed class CityBuilder
             {
                 var isOnMap = x is > -1290 and < 1600 && y is > -1540 and < 1440;
                 var isLake = x > (y < 0 ? 760 : 420);
-                var isHancock = Vector2.Distance(new(x, y), new(340, -2204)) < 130;
+                var isHancock = Vector2.Distance(new(x, y), new(324, -2206)) < 130;
                 if (isOnMap || isLake || isHancock)
                 {
                     continue;
