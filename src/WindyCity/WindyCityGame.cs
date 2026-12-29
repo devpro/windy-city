@@ -54,6 +54,10 @@ public sealed partial class WindyCityGame : SampleGame
     private Circuit _circuit;
     private Car _car;
     private LapClock _clock;
+    private readonly Records _records;
+
+    // tells if the last lap, or the race that just ended, was the best one ever
+    private bool _isRecord;
     private Race? _race;
     private readonly TourFile? _tourFile;
     private Tour _tour = new(Tour.Chicago);
@@ -115,6 +119,7 @@ public sealed partial class WindyCityGame : SampleGame
         _windowSize = options.Size;
         // starts an empty visit for a picture, or two runs would differ
         _tourFile = _isScripted ? null : TourFile.CreateDefault();
+        _records = new Records(_isScripted ? null : SaveFile<Dictionary<string, BestTime>>.CreateDefault("windy-city-times"));
         _tour = new Tour(Tour.Chicago, _tourFile?.Load() ?? []);
         _videoFile = _isScripted ? null : SaveFile<VideoSettings>.CreateDefault("windy-city-video");
         // draws no more pixels than the screen has for a picture, so that it is made fast on every computer
@@ -125,7 +130,7 @@ public sealed partial class WindyCityGame : SampleGame
         _car = new Car(CarSpec.All[0], Vector2.Zero, 0) { Handling = _handling };
         var driving = new MenuItem("Driving", GetValue: () => $"{_handling}", Change: ChangeHandling);
         var weather = new MenuItem("Weather", GetValue: () => $"{_weather.Sky}", Change: ChangeSky);
-        var time = new MenuItem("Time", GetValue: () => _weather.IsNight ? "Night" : "Day", Change: _ => SetWeather(_weather with { IsNight = !_weather.IsNight }));
+        var time = new MenuItem("Time", GetValue: () => _weather.TimeName, Change: step => SetWeather(_weather.TurnTime(step)));
         var video = new MenuItem("Video", OpenVideo);
         _mainMenu = new Menu(
             "Windy City",
@@ -163,6 +168,8 @@ public sealed partial class WindyCityGame : SampleGame
             new MenuItem("Edges", GetValue: () => _video.Edges == 0 ? "Off" : $"{_video.Edges}x", Change: step => SetVideo(_video.TurnEdges(step))),
             new MenuItem("Shadows", GetValue: () => _video.Shadows switch { 1024 => "Simple", 2048 => "Fine", _ => "Finest" }, Change: step => SetVideo(_video.TurnShadows(step))),
             new MenuItem("Details", GetValue: () => _video.Details switch { 100 => "Near", 150 => "Far", _ => "Farthest" }, Change: step => SetVideo(_video.TurnDetails(step))),
+            new MenuItem("Reflections", GetValue: () => _video.Mirrors switch { 0 => "Sky", 1 => "City", _ => "Everything" }, Change: step => SetVideo(_video.TurnMirrors(step))),
+            new MenuItem("Soft shade", GetValue: () => _video.HasSoftShade ? "On" : "Off", Change: _ => SetVideo(_video with { HasSoftShade = !_video.HasSoftShade })),
             new MenuItem("Frame rate", GetValue: () => _video.ShowsRate ? "Shown" : "Hidden", Change: _ => SetVideo(_video with { ShowsRate = !_video.ShowsRate })),
             new MenuItem("Screen", GetValue: () => IsFullScreen ? "Full" : "Window", Change: _ => ToggleFullScreen()),
             new MenuItem("Back", () => _isVideoOpen = false));
@@ -197,6 +204,8 @@ public sealed partial class WindyCityGame : SampleGame
     protected override void LoadContent()
     {
         base.LoadContent();
+        Shapes.HoldsLight = true;
+        Hud.UseFont(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets/Fonts/overpass-bold.ttf")));
         var assets = Path.Combine(AppContext.BaseDirectory, "Assets");
         _map = CityMap.Load(Path.Combine(assets, "City/chicago.json"));
         _streets = new StreetFinder(_map.Streets);
@@ -366,7 +375,7 @@ public sealed partial class WindyCityGame : SampleGame
             default:
                 Contact.Move(_car, pedals, _circuit, _progress, elapsed);
                 _progress = _circuit.FindProgress(_car.Position, _progress);
-                _message = _clock.Update(_progress, elapsed) ? 4 : _message;
+                _message = StepClock(elapsed) ? 4 : _message;
                 break;
         }
 
@@ -409,6 +418,11 @@ public sealed partial class WindyCityGame : SampleGame
         var before = race.Countdown;
         race.Update(pedals, elapsed);
         _progress = race.Player.Progress;
+        if (!_isOver)
+        {
+            StepClock(elapsed);
+        }
+
         // counts 3, 2, 1, after a first moment to look around
         if (before > 0 && (race.Countdown == 0 || (race.Countdown < 3 && MathF.Ceiling(before) != MathF.Ceiling(race.Countdown))))
         {
@@ -416,8 +430,9 @@ public sealed partial class WindyCityGame : SampleGame
             _message = race.Countdown == 0 ? 1.2f : 0;
         }
 
-        if (!_isOver && race.Player.FinishTime is not null)
+        if (!_isOver && race.Player.FinishTime is { } time)
         {
+            _isRecord = _records.AddRace(Track.All[_built], race.Laps, time, _car.Setup.Name);
             // waits a moment before the menu listens, because the player may still press the drift button
             (_isOver, _message) = (true, 1.5f);
             _endMenu.Reset();
@@ -426,6 +441,20 @@ public sealed partial class WindyCityGame : SampleGame
         var rival = race.Racers.Skip(1).MinBy(racer => Vector2.DistanceSquared(racer.Car.Position, _car.Position))!.Car;
         var offset = rival.Position - _car.Position;
         _sounds.UpdateRival(rival, new Vector2(Vector2.Dot(offset, _car.Right), Vector2.Dot(offset, _car.Forward)), elapsed);
+    }
+
+    /// <summary>
+    /// Measures the lap, and keeps its time when it is the best one ever.
+    /// </summary>
+    private bool StepClock(float elapsed)
+    {
+        if (!_clock.Update(_progress, elapsed))
+        {
+            return false;
+        }
+
+        _isRecord = _records.AddLap(Track.All[_built], _clock.Last!.Value, _car.Setup.Name);
+        return true;
     }
 
     private void StepFree(Pedals pedals, float elapsed)
@@ -841,7 +870,7 @@ public sealed partial class WindyCityGame : SampleGame
         }
         else if (_message > 0 && _mode == Mode.TimeTrial)
         {
-            Hud.Banner(LapClock.Format(_clock.Last), _clock.Last <= _clock.Best ? "Best lap" : "Lap done", new Color(236, 200, 120));
+            Hud.Banner(LapClock.Format(_clock.Last), _isRecord ? "Best lap ever" : _clock.Last <= _clock.Best ? "Best lap so far" : "Lap done", new Color(236, 200, 120));
         }
         else if ((_time < 14 || MathF.Abs(_car.Speed) < 1) && !_isOver && _message <= 0)
         {
@@ -866,6 +895,8 @@ public sealed partial class WindyCityGame : SampleGame
             "Edges" => "Less stairs on the edges",
             "Shadows" => "How sharp the shadows are",
             "Details" => "How far trees are real models",
+            "Reflections" => "What the cars and the wet road mirror",
+            "Soft shade" => "Darker corners and gaps",
             "Frame rate" => "60 or more is smooth",
             "Screen" => "F11 does it too",
             _ => ""
@@ -917,7 +948,7 @@ public sealed partial class WindyCityGame : SampleGame
                 Sky.Snow => "Very slippery: drive softly",
                 _ => "Dry road, full grip"
             },
-            "Time" => _weather.IsNight ? "Street lamps and headlights" : "Daylight",
+            "Time" => _weather.IsNight ? "Street lamps and headlights" : _weather.IsEvening ? "A low sun, and the first lamps" : "Daylight",
             "Driving" => _handling switch
             {
                 Handling.Easy => "Stable, drifts by itself",
@@ -936,10 +967,14 @@ public sealed partial class WindyCityGame : SampleGame
     {
         var race = _race!;
         var place = race.GetPlace(race.Player);
-        Hud.Rectangle(24, 24, 214, 84, s_back * 0.8f);
+        Hud.Rectangle(24, 24, 214, 126, s_back * 0.8f);
         Hud.Text(s_places[place - 1], 38, 36, new Color(236, 200, 120), 5);
         Hud.Text($"of {race.Racers.Count}", 160, 56, new Color(158, 166, 188), 2);
         Hud.Text($"Lap {race.GetLap(race.Player)} of {race.Laps}", 38, 86, Color.White, 2);
+        Hud.Text(LapClock.Format(_clock.IsRunning ? _clock.Time : null), 150, 86, Color.White, 2);
+        Hud.Text("Last", 38, 108, new Color(158, 166, 188), 2);
+        Hud.Text(LapClock.Format(_clock.Last), 100, 108, Color.White, 2);
+        DrawBestLap(38, 128);
         if (race.Countdown > 0)
         {
             var text = race.Countdown > 3 ? "Get ready" : $"{MathF.Ceiling(race.Countdown):0}";
@@ -956,7 +991,7 @@ public sealed partial class WindyCityGame : SampleGame
         }
 
         var (x, y) = ((width / 2f) - 240, 120f);
-        DrawMenu(_endMenu, x, y, 480, place == 1 ? "You win" : $"You are {s_places[place - 1]}", 100 + (race.Racers.Count * 30));
+        DrawMenu(_endMenu, x, y, 480, place == 1 ? "You win" : $"You are {s_places[place - 1]}", 130 + (race.Racers.Count * 30));
         foreach (var (i, racer) in race.Order.Index())
         {
             var color = racer == race.Player ? new Color(236, 200, 120) : Color.White;
@@ -965,6 +1000,9 @@ public sealed partial class WindyCityGame : SampleGame
             Hud.Text(racer.Name, x + 70, line, color, 2);
             Hud.Text(racer.FinishTime is { } time ? LapClock.Format(time) : "on the road", x + 300, line, color, 2);
         }
+
+        var best = _isRecord ? "Your best time ever" : $"Your best: {LapClock.Format(_records.GetRace(Track.All[_built], race.Laps)?.Time)}";
+        Hud.Text(best, x + 28, y + 84 + (race.Racers.Count * 30), _isRecord ? new Color(236, 200, 120) : new Color(158, 166, 188), 2);
     }
 
     private void DrawTour(int width, int height)
@@ -1010,8 +1048,13 @@ public sealed partial class WindyCityGame : SampleGame
         Hud.Text(LapClock.Format(_clock.IsRunning ? _clock.Time : null), 100, 34, Color.White, 3);
         Hud.Text("Last", 38, 64, new Color(158, 166, 188), 2);
         Hud.Text(LapClock.Format(_clock.Last), 100, 64, Color.White, 2);
-        Hud.Text("Best", 38, 84, new Color(158, 166, 188), 2);
-        Hud.Text(LapClock.Format(_clock.Best), 100, 84, new Color(236, 200, 120), 2);
+        DrawBestLap(38, 84);
+    }
+
+    private void DrawBestLap(float x, float y)
+    {
+        Hud.Text("Best", x, y, new Color(158, 166, 188), 2);
+        Hud.Text(LapClock.Format(_records.GetLap(Track.All[_built])?.Time), x + 62, y, new Color(236, 200, 120), 2);
     }
 
     private List<(CarView View, CarPose Pose)> GetCars()
@@ -1072,7 +1115,7 @@ public sealed partial class WindyCityGame : SampleGame
 
     private void Restart()
     {
-        (_progress, _isOver, _message, _wrongWay, _sight) = (StartPlace, false, 0, 0, null);
+        (_progress, _isOver, _isRecord, _message, _wrongWay, _sight) = (StartPlace, false, false, 0, 0, null);
         _clock = new LapClock(_circuit.Count, StartPlace);
         _guide?.Clear();
         _arrival = 0;
@@ -1243,11 +1286,14 @@ public sealed partial class WindyCityGame : SampleGame
     private void DrawTrack(float x, float y)
     {
         var picture = _trackPictures[_track];
-        Hud.Rectangle(x, y, MapWidth, 52, s_back * 0.9f);
+        var best = _records.GetLap(Track.All[_track]);
+        Hud.Rectangle(x, y, MapWidth, 92, s_back * 0.9f);
         Hud.Text(Track.All[_track].Name, x + 12, y + 10, Color.White, 2);
         Hud.Text($"{_lengths[_track] / 1000:0.0} km a lap   Checkered: start", x + 12, y + 35, new Color(158, 166, 188), 1);
-        Hud.Picture(picture.Image, x, y + 52, 1);
-        DrawStart(picture, x, y + 52, Track.All[_track], true);
+        Hud.Text($"Best lap: {LapClock.Format(best?.Time)}", x + 12, y + 52, new Color(236, 200, 120), 2);
+        Hud.Text(best is null ? "No lap yet" : $"With the {best.Car}", x + 12, y + 75, new Color(158, 166, 188), 1);
+        Hud.Picture(picture.Image, x, y + 92, 1);
+        DrawStart(picture, x, y + 92, Track.All[_track], true);
     }
 
     /// <summary>

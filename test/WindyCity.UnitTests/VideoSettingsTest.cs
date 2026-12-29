@@ -93,6 +93,14 @@ public sealed class VideoSettingsTest : IDisposable
     }
 
     [Fact]
+    public void Light_LeavesOutTheMirrorsAndTheSoftShade()
+    {
+        (VideoSettings.Light.Mirrors, VideoSettings.Light.HasSoftShade).Should().Be((0, false));
+        VideoSettings.Beautiful.TurnMirrors(1).Mirrors.Should().Be(0);
+        VideoSettings.Beautiful.TurnMirrors(-1).Mirrors.Should().Be(1);
+    }
+
+    [Fact]
     public void OneOtherValue_MakesAnOwnChoice_WhichStillLeadsToALevel()
     {
         var video = VideoSettings.Balanced.TurnDetails(1);
@@ -111,7 +119,7 @@ public sealed class VideoSettingsTest : IDisposable
         file.Save(VideoSettings.Light).Should().BeTrue();
         file.Load().Should().Be(VideoSettings.Light);
 
-        File.WriteAllText(_path, """{"Picture":9000,"Edges":3,"Shadows":-1,"Details":100}""");
+        File.WriteAllText(_path, """{"Picture":9000,"Edges":3,"Shadows":-1,"Details":100,"Mirrors":7}""");
         file.Load()!.Repair().Should().Be(VideoSettings.Beautiful with { Details = 100 });
     }
 }

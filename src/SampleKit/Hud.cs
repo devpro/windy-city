@@ -1,10 +1,11 @@
+using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace SampleKit;
 
 /// <summary>
-/// Draws text and rectangles over the 3D scene, with a 5x7 pixel font that needs no asset file.
+/// Draws text and rectangles over the 3D scene, with a 5x7 pixel font that needs no asset file, or with a real font.
 /// </summary>
 public sealed class Hud : IDisposable
 {
@@ -16,6 +17,8 @@ public sealed class Hud : IDisposable
     private const int GlyphWidth = 5;
     private const int GlyphHeight = 8;
     private const int Advance = GlyphWidth + 1;
+    private const float LetterSize = 10.5f;
+    private const float LetterTop = -1.6f;
 
     // holds one byte per column, with the top pixel in the lowest bit
     private const string Glyphs =
@@ -37,6 +40,7 @@ public sealed class Hud : IDisposable
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
     private readonly Texture2D _font;
+    private FontSystem? _letters;
 
     public Hud(GraphicsDevice device)
     {
@@ -63,14 +67,23 @@ public sealed class Hud : IDisposable
     /// </summary>
     public int Scale => Math.Max(1, _spriteBatch.GraphicsDevice.Viewport.Height / DesignHeight);
 
-    public static int Measure(string text, int scale)
+    /// <summary>
+    /// Takes a real font for all the texts, drawn at the pixels of the screen. It keeps the height of the pixel font, so that no panel moves.
+    /// </summary>
+    public void UseFont(byte[] font)
     {
-        return ((text.Length * Advance) - 1) * scale;
+        _letters = new FontSystem();
+        _letters.AddFont(font);
+    }
+
+    public int Measure(string text, int scale)
+    {
+        return _letters is null ? ((text.Length * Advance) - 1) * scale : (int)MathF.Ceiling(GetLetters(scale).MeasureString(text).X / Scale);
     }
 
     public void Begin()
     {
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: Matrix.CreateScale(Scale));
+        _spriteBatch.Begin(samplerState: _letters is null ? SamplerState.PointClamp : SamplerState.LinearClamp, transformMatrix: Matrix.CreateScale(Scale));
     }
 
     public void End()
@@ -115,6 +128,14 @@ public sealed class Hud : IDisposable
 
     public void Text(string text, float x, float y, Color color, int scale = 2)
     {
+        if (_letters is not null)
+        {
+            // needs a thin shadow only, because the letters are strong enough
+            WriteLetters(text, x + 1, y + 1, Color.Black * (0.55f * color.A / byte.MaxValue), scale);
+            WriteLetters(text, x, y, color, scale);
+            return;
+        }
+
         // follows the strength of the color, so that a text can fade with its shadow
         WriteText(text, x + scale, y + scale, Color.Black * (0.7f * color.A / byte.MaxValue), scale);
         WriteText(text, x, y, color, scale);
@@ -139,7 +160,7 @@ public sealed class Hud : IDisposable
     /// <summary>
     /// Cuts a text into lines between its words.
     /// </summary>
-    public static IReadOnlyList<string> Wrap(string text, float width, int scale)
+    public IReadOnlyList<string> Wrap(string text, float width, int scale)
     {
         var lines = new List<string>();
         foreach (var word in text.Split(' '))
@@ -175,6 +196,20 @@ public sealed class Hud : IDisposable
         _spriteBatch.Dispose();
         _pixel.Dispose();
         _font.Dispose();
+        _letters?.Dispose();
+    }
+
+    private SpriteFontBase GetLetters(int scale)
+    {
+        // makes the capitals a little higher than those of the pixel font, which are seven units, and the smallest text larger still
+        return _letters!.GetFont(LetterSize * (scale == 1 ? 1.25f : scale) * Scale);
+    }
+
+    private void WriteLetters(string text, float x, float y, Color color, int scale)
+    {
+        var place = new Vector2(MathF.Round(x * Scale) / Scale, MathF.Round((y + (LetterTop * scale)) * Scale) / Scale);
+        // is drawn at the pixels of the screen, and the batch makes everything larger
+        _spriteBatch.DrawString(GetLetters(scale), text, place, color, scale: new Vector2(1f / Scale));
     }
 
     private void WriteText(string text, float x, float y, Color color, int scale)

@@ -28,6 +28,29 @@ float SnowCover;
 float Night;
 // is the low corner of the map of the lamps, and one over its size
 float4 LampArea;
+// is the place from which the surroundings were seen, and how much of them is mirrored, from 0 to 1
+float3 MirrorPlace;
+float MirrorShare;
+// tell if the soft shade of the corners and the last picture may be read, which only the view of the player has
+float HasOcclusion;
+float HasScreen;
+// are what gives the side, the height and the distance of a place on this picture and on the last one
+// stay apart from each other, because a matrix with a row that is never read shifts all that follows it in OpenGL
+float4 ScreenSide;
+float4 ScreenHeight;
+float4 ScreenAway;
+float4 PastSide;
+float4 PastHeight;
+float4 PastAway;
+// are the near and the far end of the view
+float2 Range;
+// is how much the view widens for each meter, to both sides and up
+float2 Lens;
+// is the size of a pixel of the image that is read
+float2 Texel;
+float Exposure;
+float GlowShare;
+float Saturation;
 // place a point of the world on the two shadow maps: a sharp one around the car, and a wide one for the street
 float4x4 NearShadow;
 float4x4 FarShadow;
@@ -64,6 +87,11 @@ Texture2D RoughMap;
 Texture2D NearMap;
 Texture2D FarMap;
 Texture2D LampMap;
+Texture2D OcclusionMap;
+Texture2D DepthMap;
+Texture2D ScreenMap;
+Texture2D GlowMap;
+TextureCube MirrorMap;
 
 sampler2D ColorSampler = sampler_state { Texture = <ColorMap>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 8; AddressU = Wrap; AddressV = Wrap; };
 sampler2D NormalSampler = sampler_state { Texture = <NormalMap>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 8; AddressU = Wrap; AddressV = Wrap; };
@@ -72,6 +100,12 @@ sampler2D NearSampler = sampler_state { Texture = <NearMap>; MinFilter = Point; 
 sampler2D FarSampler = sampler_state { Texture = <FarMap>; MinFilter = Point; MagFilter = Point; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
 
 sampler2D LampSampler = sampler_state { Texture = <LampMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+
+sampler2D OcclusionSampler = sampler_state { Texture = <OcclusionMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+sampler2D DepthSampler = sampler_state { Texture = <DepthMap>; MinFilter = Point; MagFilter = Point; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+sampler2D ScreenSampler = sampler_state { Texture = <ScreenMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+sampler2D GlowSampler = sampler_state { Texture = <GlowMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
+samplerCUBE MirrorSampler = sampler_state { Texture = <MirrorMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 
 // is the width of a shadow map, in pixels
 float ShadowSize;
@@ -95,6 +129,8 @@ struct CityPixel
     float3 Place : TEXCOORD1;
     float3 Normal : TEXCOORD2;
     float4 Style : TEXCOORD3;
+    // is the place on the picture
+    float4 Screen : TEXCOORD4;
 };
 
 struct CarInput
@@ -131,6 +167,7 @@ CityPixel PlaceCity(CityInput input)
     CityPixel output;
     float4 place = mul(input.Position, World);
     output.Position = Project(place);
+    output.Screen = output.Position;
     output.Place = place.xyz;
     output.Normal = mul(input.Normal, (float3x3)World);
     output.Color = input.Color;
@@ -144,6 +181,7 @@ CityPixel PlaceCar(CarInput input)
     CityPixel output;
     float4 place = mul(input.Position, World);
     output.Position = Project(place);
+    output.Screen = output.Position;
     output.Place = place.xyz;
     output.Normal = mul(input.Normal, (float3x3)World);
     output.Color = 1;
@@ -172,6 +210,7 @@ CityPixel PlacePerson(PersonInput input)
     float4x3 bones = GetBones(input);
     float4 place = mul(float4(mul(input.Position, bones), 1), World);
     output.Position = Project(place);
+    output.Screen = output.Position;
     output.Place = place.xyz;
     output.Normal = mul(mul(input.Normal, (float3x3)bones), (float3x3)World);
     float dye = floor(input.Color.a * 5.1 + 0.5);
@@ -209,15 +248,11 @@ float3 ToLinear(float3 color)
     return pow(abs(color), 2.2);
 }
 
-// Keeps the bright tones under white, so that nothing dazzles.
-float3 ToScreen(float3 light)
+// Keeps the light as it is, because the whole picture is brought to the screen at once at the end.
+// Limits it, so that one bright spot does not cover the picture with its glow.
+float3 Emit(float3 light)
 {
-    // brings back the colors that the curve below takes away
-    light = max(lerp(dot(light, float3(0.3, 0.59, 0.11)), light, 1.25), 0) * 1.9;
-    light = light * (1 + light * 0.14) / (1 + light * 0.95);
-    float3 tone = pow(saturate(light), 1 / 2.2);
-    // deepens the shadows by day only, because a night has no light to lose
-    return lerp(tone, tone * tone * (3 - 2 * tone), 0.55 * Daylight);
+    return clamp(light, 0, 16);
 }
 
 // Rounds down to a whole number. The compiler makes "floor" from "frac", which is a little wrong under zero,
@@ -261,6 +296,101 @@ float3 GetReflection(float3 direction, float roughness)
     float3 street = houses * 0.55;
     float3 low = lerp(street, houses, smoothstep(-blur, blur, direction.y));
     return lerp(low, GetSky(direction), smoothstep(-blur, blur, direction.y - 0.22));
+}
+
+// Mirrors the real surroundings near the player, and the simple ones far away.
+float3 GetSurroundings(float3 direction, float roughness, float3 place)
+{
+    float3 simple = GetReflection(direction, roughness);
+    [branch]
+    if (MirrorShare > 0)
+    {
+        float share = MirrorShare * (1 - smoothstep(60, 180, distance(place, MirrorPlace)));
+        // leaves out what is rough, because the smallest images of the mirror are only a few blocks of color
+        share *= 1 - smoothstep(0.6, 0.85, roughness);
+        simple = lerp(simple, texCUBElod(MirrorSampler, float4(direction, roughness * 7)).rgb, share);
+    }
+    return simple;
+}
+
+float2 GetSpot(float4 position)
+{
+    return position.xy / position.w * float2(0.5, -0.5) + 0.5;
+}
+
+// Tells how much of the soft light reaches a place, which corners and the gaps between things lose.
+float GetOcclusion(float4 screen)
+{
+    float light = 1;
+    [branch]
+    if (HasOcclusion > 0)
+    {
+        light = tex2Dlod(OcclusionSampler, float4(GetSpot(screen), 0, 0)).r;
+    }
+    return light;
+}
+
+float GetDistance(float depth)
+{
+    return Range.x * Range.y / (Range.y - depth * (Range.y - Range.x));
+}
+
+float4 PlaceOnScreen(float3 place)
+{
+    float4 position = float4(place, 1);
+    return float4(dot(position, ScreenSide), dot(position, ScreenHeight), 0, dot(position, ScreenAway));
+}
+
+// Follows a mirrored look over the picture, until it goes behind something. Gives its color, and how sure the hit is.
+float4 GetScreen(float3 place, float3 direction, float blur)
+{
+    float along = 0.35;
+    float last = 0;
+    float hit = 0;
+    [unroll]
+    for (int i = 0; i < 18; i++)
+    {
+        float4 position = PlaceOnScreen(place + direction * along);
+        float behind = position.w - GetDistance(tex2Dlod(DepthSampler, float4(GetSpot(position), 0, 0)).r);
+        // leaves out what the look passes far behind, such as a car beside it
+        float isHit = step(0, behind) * step(behind, 0.5 + (along - last) * 2) * step(0.3, position.w);
+        hit = max(hit, isHit);
+        float next = along * 1.34;
+        last = lerp(along, last, hit);
+        along = lerp(next, along, hit);
+    }
+    // halves the last step some times, which finds the edge of what was hit
+    [unroll]
+    for (int j = 0; j < 5; j++)
+    {
+        float middle = (last + along) * 0.5;
+        float4 position = PlaceOnScreen(place + direction * middle);
+        float isBehind = step(GetDistance(tex2Dlod(DepthSampler, float4(GetSpot(position), 0, 0)).r), position.w);
+        along = lerp(along, middle, isBehind);
+        last = lerp(middle, last, isBehind);
+    }
+    float3 found = place + direction * along;
+    float2 now = GetSpot(PlaceOnScreen(found));
+    float2 spot = GetSpot(float4(dot(float4(found, 1), PastSide), dot(float4(found, 1), PastHeight), 0, dot(float4(found, 1), PastAway)));
+    // keeps the place on this picture for a car of the race, because it moves with the eye
+    float isCar = 0;
+    [unroll]
+    for (int c = 0; c < 4; c++)
+    {
+        isCar = max(isCar, step(distance(found, CarPlaces[c]), 2.7));
+    }
+    spot = lerp(spot, now, isCar);
+    float2 border = abs(now * 2 - 1);
+    float share = hit * (1 - smoothstep(0.55, 1, max(border.x, border.y))) * (1 - smoothstep(35, 60, along));
+    // smears the picture up and down, as a rough wet road does
+    float smear = blur * min(along, 12) * 0.012;
+    float3 color = 0;
+    [unroll]
+    for (int k = -2; k <= 2; k++)
+    {
+        color += min(tex2Dlod(ScreenSampler, float4(spot + float2(0, k * smear), 0, 0)).rgb, 6);
+    }
+    return float4(color / 5, share);
 }
 
 float3 GetAmbient(float3 normal)
@@ -346,7 +476,8 @@ float3 AddSnow(float3 color, float3 normal, float amount)
 }
 
 // Adds the sun and the sky on a surface, with the usual formula of games (GGX).
-float3 Shade(float3 place, float3 normal, float3 color, float metallic, float roughness, float coat, float sun)
+// The screen is what the surface mirrors of the picture itself, with its share in the last part.
+float3 Shade(float3 place, float3 normal, float3 color, float metallic, float roughness, float coat, float sun, float open, float4 screen)
 {
     float3 eye = normalize(Eye - place);
     normal = dot(normal, eye) < 0 ? normalize(normal - eye * dot(normal, eye) * 1.02) : normal;
@@ -359,16 +490,19 @@ float3 Shade(float3 place, float3 normal, float3 color, float metallic, float ro
     float alpha = max(roughness * roughness, 0.02);
     float spread = normalHalf * normalHalf * (alpha * alpha - 1) + 1;
     // limits the highlight of the sun, which would sparkle on small shiny parts
-    float highlight = min(alpha * alpha / (PI * spread * spread) * 0.25 / max(normalEye * 0.5 + normalSun * 0.5, 0.05), 3);
+    float highlight = min(alpha * alpha / (PI * spread * spread) * 0.25 / max(normalEye * 0.5 + normalSun * 0.5, 0.05), 24);
     float3 light = SunColor * normalSun * sun;
     float edge = pow(1 - normalEye, 5);
     float3 fresnel = mirror + (max(1 - roughness, mirror) - mirror) * edge;
     float3 result = (diffuse / PI + mirror * highlight) * light * PI * 0.6;
-    result += diffuse * (GetAmbient(normal) + GetNightLight(place, normal));
-    result += fresnel * GetReflection(reflect(-eye, normal), roughness);
+    result += diffuse * (GetAmbient(normal) * open + GetNightLight(place, normal) * (0.4 + 0.6 * open));
+    float3 look = reflect(-eye, normal);
+    // a rough surface mirrors less at a flat angle, because its own bumps stand in the way
+    result += fresnel * lerp(GetSurroundings(look, roughness, place), screen.rgb, screen.a) * lerp(open, 1, 0.3) * (1 - 0.45 * roughness);
     // adds the varnish, a second smooth layer over the paint
     float varnish = coat * (0.04 + 0.96 * edge);
-    return result * (1 - varnish) + varnish * GetReflection(reflect(-eye, normal), 0.03);
+    float gleam = pow(normalHalf, 900) * 14 * normalSun;
+    return result * (1 - varnish) + varnish * GetSurroundings(look, 0.02, place) * lerp(open, 1, 0.3) + coat * gleam * light;
 }
 
 // Tells how much of a pixel is in a band in the middle of a cell, so that far windows melt into a color instead of flickering.
@@ -430,12 +564,13 @@ float4 DrawCity(CityPixel input) : COLOR0
     color *= lerp(1, detail * dirt, isUpright);
     color = lerp(AddSnow(color, face, 0.95), color, isWall);
     float sun = GetSun(input.Place, normal);
+    float open = GetOcclusion(input.Screen);
 
     // plain surface
     float metallic = input.Style.y * (1 - isWall);
     float roughness = lerp(input.Style.z, lerp(0.42, tex2D(RoughSampler, image).r, HasMap), isWall);
-    float3 plain = Shade(input.Place, normal, color * (0.9 + 0.2 * Noise(input.Uv * 0.7)), metallic, roughness, 0, sun);
-    plain += color * input.Style.w * (1 - isWall) * (1 + 1.6 * Night);
+    float3 plain = Shade(input.Place, normal, color * (0.9 + 0.2 * Noise(input.Uv * 0.7)), metallic, roughness, 0, sun, open, 0);
+    plain += color * input.Style.w * (1 - isWall) * (1 + 9 * Night);
 
     // wall with windows
     float2 size = float2(max(input.Style.x, 0.1), max(input.Style.y, 0.1));
@@ -497,12 +632,12 @@ float4 DrawCity(CityPixel input) : COLOR0
     float3 room = GetRoom(start * size * share, look, size * share, lerp(4.5, 3.6, isShop), other, lamp, isShop);
     // melts the lit rooms of a far house into soft patches, because single windows would sparkle there
     float glow = smoothstep(0.35, 0.8, Noise(input.Uv * float2(0.06, 0.10) + number * 3.7)) * Night;
-    room *= lerp(1, float3(1.25, 1.02, 0.72), Night);
-    room = lerp(float3(0.05, 0.052, 0.055) * Daylight + float3(0.13, 0.098, 0.058) * glow, room, fade);
+    room *= lerp(1, float3(2.6, 1.95, 1.2), Night);
+    room = lerp(float3(0.05, 0.052, 0.055) * Daylight + float3(0.24, 0.17, 0.095) * glow, room, fade);
     // pulls down some blinds, each to its own height
     float blind = step(1 - (other - 0.35) * 1.1, start.y) * step(0.35, other) * (1 - isShop) * fade;
     room = lerp(room, float3(0.42, 0.40, 0.36) * (GetAmbient(face) * 0.75 + SunColor * glassSun * 0.7 + lamp * Night * float3(0.32, 0.24, 0.14)), blind);
-    float3 window = lerp(room * float3(0.86, 0.94, 0.92), GetReflection(reflect(-eye, pane), 0.05) * float3(0.86, 0.93, 1.0), strength);
+    float3 window = lerp(room * float3(0.86, 0.94, 0.92), GetSurroundings(reflect(-eye, pane), 0.05, input.Place) * float3(0.86, 0.93, 1.0), strength);
     window = lerp(window, frameLight, frame);
     // hangs a sign over most shops, one color for two windows
     float shop = Hash(float2(floor(cell.x * 0.5 + 0.01), number + 5));
@@ -526,7 +661,7 @@ float4 DrawCity(CityPixel input) : COLOR0
     plain *= (1 + 0.42 * trim) * (1 - 0.32 * belt);
     // darkens the foot of a wall, where the ground hides half of the sky
     plain *= lerp(1, 0.72 + 0.28 * saturate(input.Place.y / 2.5), isUpright);
-    return float4(ToScreen(AddFog(lerp(plain, window, opening), input.Place)), 1);
+    return float4(Emit(AddFog(lerp(plain, window, opening), input.Place)), 1);
 }
 
 float GetStripe(float place, float center, float half, float width)
@@ -608,7 +743,8 @@ float4 DrawGround(CityPixel input) : COLOR0
     // darkens a wet road, and lets the water stand in flat places, which mirror the sky
     float pool = smoothstep(0.52, 0.72, Noise(input.Place.xz * 0.16) * 0.7 + Noise(input.Place.xz * 0.9) * 0.3) * Wetness;
     color *= 1 - 0.55 * Wetness - 0.15 * pool;
-    roughness = lerp(roughness, lerp(0.24, 0.05, pool), Wetness);
+    // keeps a dry road dull, because the real houses mirrored in it look like water
+    roughness = lerp(max(roughness, 0.86), lerp(0.24, 0.05, pool), Wetness);
     normal = normalize(lerp(normal, float3(0, 1, 0), 0.55 * Wetness + 0.43 * pool));
     // leaves dark tracks in the snow where the cars drive
     float isRoad = step(0.1, input.Style.x) + isPaint;
@@ -632,15 +768,21 @@ float4 DrawGround(CityPixel input) : COLOR0
     // darkens the ground beside a house or under a tree, which hides a part of the sky
     shade *= lerp(0.42, 1, tex2Dlod(LampSampler, float4((input.Place.xz - LampArea.xy) * LampArea.zw, 0, 0)).g);
     float sun = GetSun(input.Place, float3(0, 1, 0));
-    float3 light = Shade(input.Place, normal, color, 0, roughness, 0, sun);
-    // mirrors the street lamps in a wet road: follows the look up to their height, and finds them on their map
     float3 look = normalize(input.Place - Eye);
     float3 mirror = reflect(look, normalize(lerp(normal, float3(0, 1, 0), 0.7)));
+    float4 screen = 0;
+    [branch]
+    if (HasScreen * Wetness > 0)
+    {
+        screen = GetScreen(input.Place, mirror, 1 - 0.8 * pool);
+    }
+    float3 light = Shade(input.Place, normal, color, 0, roughness, 0, sun, GetOcclusion(input.Screen), screen);
+    // mirrors the street lamps in a wet road: follows the look up to their height, and finds them on their map
     float2 there = input.Place.xz + mirror.xz * 8.6 / max(mirror.y, 0.06);
     float lamp = tex2Dlod(LampSampler, float4((there - LampArea.xy) * LampArea.zw, 0, 0)).r;
     float graze = 0.06 + 0.94 * pow(1 - saturate(mirror.y), 5);
-    light += float3(0.75, 0.56, 0.34) * pow(abs(lamp), 3) * graze * (0.7 + 0.6 * pool) * Wetness * Night * smoothstep(0.02, 0.08, mirror.y) * 1.3;
-    return float4(ToScreen(AddFog(light * shade, input.Place)), 1);
+    light += float3(0.75, 0.56, 0.34) * pow(abs(lamp), 3) * graze * (0.7 + 0.6 * pool) * Wetness * Night * smoothstep(0.02, 0.08, mirror.y) * 2.6 * (1 - screen.a);
+    return float4(Emit(AddFog(light * shade, input.Place)), 1);
 }
 
 // Draws a parked car or a modelled house, whose image already holds all its colors.
@@ -651,17 +793,17 @@ float4 DrawProp(CityPixel input) : COLOR0
     float3 normal = normalize(input.Normal);
     float3 color = ToLinear(image.rgb) * ToLinear(input.Color.rgb);
     color = AddSnow(color, normal, 0.85);
-    float3 light = Shade(input.Place, normal, color, input.Style.y, input.Style.z, 0, GetSun(input.Place, normal));
+    float3 light = Shade(input.Place, normal, color, input.Style.y, input.Style.z, 0, GetSun(input.Place, normal), GetOcclusion(input.Screen), 0);
     light *= 0.7 + 0.3 * saturate(input.Place.y / 1.5);
-    light += color * input.Style.w * (1 + Night);
-    return float4(ToScreen(AddFog(light, input.Place)), 1);
+    light += color * input.Style.w * (1 + 9 * Night);
+    return float4(Emit(AddFog(light, input.Place)), 1);
 }
 
 float4 DrawPerson(CityPixel input) : COLOR0
 {
     float3 normal = normalize(input.Normal);
-    float3 light = Shade(input.Place, normal, input.Color.rgb, 0, 0.85, 0, GetSun(input.Place, normal));
-    return float4(ToScreen(AddFog(light, input.Place)), 1);
+    float3 light = Shade(input.Place, normal, input.Color.rgb, 0, 0.85, 0, GetSun(input.Place, normal), GetOcclusion(input.Screen), 0);
+    return float4(Emit(AddFog(light, input.Place)), 1);
 }
 
 float4 DrawCar(CityPixel input) : COLOR0
@@ -671,13 +813,13 @@ float4 DrawCar(CityPixel input) : COLOR0
     float4 image = tex2D(ColorSampler, input.Uv);
     color *= lerp(1, ToLinear(image.rgb), HasMap);
     float2 shine = lerp(1, tex2D(RoughSampler, input.Uv).bg, HasShine);
-    float3 light = Shade(input.Place, normal, color, Metallic * shine.x, max(Roughness * shine.y, 0.05), Coat, GetSun(input.Place, normal)) + Glow * lerp(1, 0.35 + 0.65 * image.rgb, HasMap);
+    float3 light = Shade(input.Place, normal, color, Metallic * shine.x, max(Roughness * shine.y, 0.05), Coat, GetSun(input.Place, normal), GetOcclusion(input.Screen), 0) + Glow * 3 * lerp(1, 0.35 + 0.65 * image.rgb, HasMap);
     // shows more of what glass reflects on its edges, where less goes through
     float edge = pow(1 - saturate(abs(dot(normal, normalize(Eye - input.Place)))), 4);
     // follows the holes of a badge or a number plate
     float opacity = BaseColor.a * lerp(1, image.a, HasMap);
     float alpha = lerp(opacity, 1, edge * step(BaseColor.a, 0.99));
-    return float4(ToScreen(AddFog(light, input.Place)) * alpha, alpha);
+    return float4(Emit(AddFog(light, input.Place)) * alpha, alpha);
 }
 
 // Draws a fence of wire. Far away the wires melt into a light veil, because they are thinner than a pixel.
@@ -694,7 +836,7 @@ float4 DrawFence(CityPixel input) : COLOR0
     float2 width = max(fwidth(wire), 0.0001);
     float cover = max(GetWire(frac(wire.x), width.x, 0.07), GetWire(frac(wire.y), width.y, 0.07));
     float3 color = ToLinear(input.Color.rgb) * (GetAmbient(float3(0, 0.3, 0)) + SunColor * GetSun(input.Place, float3(0, 1, 0)) * 0.4 + GetNightLight(input.Place, float3(0, 0.3, 0)));
-    return float4(ToScreen(AddFog(color, input.Place)), 1) * cover;
+    return float4(Emit(AddFog(color, input.Place)), 1) * cover;
 }
 
 float4 DrawLeaves(CityPixel input) : COLOR0
@@ -706,8 +848,8 @@ float4 DrawLeaves(CityPixel input) : COLOR0
     float3 color = lerp(ToLinear(input.Color.rgb) * leaf.rgb, float3(0.42, 0.45, 0.49) * (0.6 + 0.4 * leaf.g), SnowCover * (0.55 + 0.3 * saturate(normal.y)));
     float sun = GetSun(input.Place, normal);
     // lets a part of the sun go through, as leaves do
-    float3 light = color * (GetAmbient(normal) + SunColor * sun * (0.25 + 0.45 * saturate(dot(normal, SunDirection))) + GetNightLight(input.Place, normal));
-    return float4(ToScreen(AddFog(light, input.Place)), 1);
+    float3 light = color * (GetAmbient(normal) * GetOcclusion(input.Screen) + SunColor * sun * (0.25 + 0.45 * saturate(dot(normal, SunDirection))) + GetNightLight(input.Place, normal));
+    return float4(Emit(AddFog(light, input.Place)), 1);
 }
 
 float4 DrawWater(CityPixel input) : COLOR0
@@ -719,8 +861,8 @@ float4 DrawWater(CityPixel input) : COLOR0
     float3 normal = normalize(float3(slope.x * 0.16 * (1 - far * 0.8), 1, slope.y * 0.16 * (1 - far * 0.8)));
     float3 eye = normalize(Eye - input.Place);
     float edge = 0.03 + 0.97 * pow(1 - saturate(dot(normal, eye)), 5);
-    float3 light = lerp(ToLinear(input.Color.rgb) * Daylight, GetReflection(reflect(-eye, normal), 0.12), edge);
-    return float4(ToScreen(AddFog(light, input.Place)), 1);
+    float3 light = lerp(ToLinear(input.Color.rgb) * Daylight, GetSurroundings(reflect(-eye, normal), 0.12, input.Place), edge);
+    return float4(Emit(AddFog(light, input.Place)), 1);
 }
 
 float4 DrawSky(CityPixel input) : COLOR0
@@ -734,12 +876,132 @@ float4 DrawSky(CityPixel input) : COLOR0
     sky += float3(0.34, 0.35, 0.36) * smoothstep(0.99985, 0.99992, dot(direction, SunDirection)) * Night * (1 - CloudCover);
     // closes the sky with a gray that changes slowly
     float3 closed = lerp(sky, CloudColor * (0.78 + 0.44 * cloud), smoothstep(0, 0.3, direction.y));
-    return float4(ToScreen(lerp(lerp(sky, CloudColor, single), closed, CloudCover)), 1);
+    return float4(Emit(lerp(lerp(sky, CloudColor, single), closed, CloudCover)), 1);
 }
 
 float4 DrawMask(CityPixel input) : COLOR0
 {
     return 0;
+}
+
+struct ScreenPixel
+{
+    float4 Position : SV_POSITION;
+    float2 Uv : TEXCOORD0;
+};
+
+ScreenPixel PlaceScreen(float4 position : POSITION0, float2 uv : TEXCOORD0)
+{
+    ScreenPixel output;
+    output.Position = position;
+    output.Uv = uv;
+    return output;
+}
+
+// Finds a point of the picture in front of the eye, with its distance in the last part.
+float3 GetPoint(float2 uv)
+{
+    float distance = GetDistance(tex2Dlod(DepthSampler, float4(uv, 0, 0)).r);
+    return float3((uv * 2 - 1) * float2(1, -1) * Lens * distance, distance);
+}
+
+float3 GetShorter(float3 one, float3 other)
+{
+    return abs(one.z) < abs(other.z) ? one : other;
+}
+
+// Looks around each point for things that stand before it, and darkens it for each one.
+float4 DrawOcclusion(ScreenPixel input) : COLOR0
+{
+    float3 place = GetPoint(input.Uv);
+    float2 right = float2(Texel.x, 0);
+    float2 down = float2(0, Texel.y);
+    // takes the side without a jump, because the edge of a thing has no slope
+    float3 across = GetShorter(GetPoint(input.Uv + right) - place, place - GetPoint(input.Uv - right));
+    float3 along = GetShorter(GetPoint(input.Uv + down) - place, place - GetPoint(input.Uv - down));
+    float3 normal = normalize(cross(across, along));
+    normal *= -sign(dot(normal, place));
+    float2 pixel = floor(input.Uv / Texel);
+    float turn = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715)))) * 6.2831853;
+    const float reach = 1.7;
+    float2 size = min(reach / (place.z * Lens * 2), 0.16);
+    float sum = 0;
+    [unroll]
+    for (int i = 0; i < 14; i++)
+    {
+        float share = (i + 0.5) / 14;
+        float angle = turn + i * 2.3999632;
+        float3 away = GetPoint(input.Uv + float2(cos(angle), sin(angle)) * size * share) - place;
+        float far = dot(away, away);
+        sum += max(dot(away, normal) - 0.012 - place.z * 0.0022, 0) / (far + 0.06) * saturate(1.4 - far / (reach * reach));
+    }
+    float light = saturate(1 - sum * 0.17);
+    return float4(lerp(pow(light, 1.5), 1, smoothstep(90, 170, place.z)), 0, 0, 1);
+}
+
+// Smooths the grain of the shade, but not over the edge of a thing.
+float4 DrawSmoothOcclusion(ScreenPixel input) : COLOR0
+{
+    float here = GetDistance(tex2Dlod(DepthSampler, float4(input.Uv, 0, 0)).r);
+    float sum = 0;
+    float total = 0.0001;
+    [unroll]
+    for (int y = -2; y <= 2; y++)
+    {
+        [unroll]
+        for (int x = -2; x <= 2; x++)
+        {
+            float2 uv = input.Uv + float2(x, y) * Texel;
+            float share = saturate(1.05 - abs(GetDistance(tex2Dlod(DepthSampler, float4(uv, 0, 0)).r) - here) / (0.05 + here * 0.03));
+            sum += tex2Dlod(OcclusionSampler, float4(uv, 0, 0)).r * share;
+            total += share;
+        }
+    }
+    return float4(sum / total, 0, 0, 1);
+}
+
+// Halves the picture. Weighs a bright point less, or the glow of a tiny lamp would flicker.
+float4 DrawShrink(ScreenPixel input) : COLOR0
+{
+    float3 sum = 0;
+    float total = 0;
+    [unroll]
+    for (int i = 0; i < 4; i++)
+    {
+        float3 color = tex2Dlod(ScreenSampler, float4(input.Uv + Texel * (float2(i % 2, floor(i / 2.0)) * 2 - 1), 0, 0)).rgb;
+        float share = 1 / (1 + max(color.r, max(color.g, color.b)));
+        sum += color * share;
+        total += share;
+    }
+    return float4(sum / total, 1);
+}
+
+float4 DrawGrow(ScreenPixel input) : COLOR0
+{
+    float3 sum = tex2Dlod(ScreenSampler, float4(input.Uv, 0, 0)).rgb * 4;
+    sum += (tex2Dlod(ScreenSampler, float4(input.Uv + Texel * float2(1, 0), 0, 0)).rgb + tex2Dlod(ScreenSampler, float4(input.Uv - Texel * float2(1, 0), 0, 0)).rgb) * 2;
+    sum += (tex2Dlod(ScreenSampler, float4(input.Uv + Texel * float2(0, 1), 0, 0)).rgb + tex2Dlod(ScreenSampler, float4(input.Uv - Texel * float2(0, 1), 0, 0)).rgb) * 2;
+    sum += tex2Dlod(ScreenSampler, float4(input.Uv + Texel, 0, 0)).rgb + tex2Dlod(ScreenSampler, float4(input.Uv - Texel, 0, 0)).rgb;
+    sum += tex2Dlod(ScreenSampler, float4(input.Uv + Texel * float2(1, -1), 0, 0)).rgb + tex2Dlod(ScreenSampler, float4(input.Uv + Texel * float2(-1, 1), 0, 0)).rgb;
+    // is added to the larger picture with half its strength
+    return float4(sum / 16, 0.5);
+}
+
+// Brings the light to what a screen can show, as a film does: the bright tones bend softly under white, so that nothing dazzles.
+float4 DrawFinish(ScreenPixel input) : COLOR0
+{
+    float3 light = lerp(tex2D(ScreenSampler, input.Uv).rgb, tex2D(GlowSampler, input.Uv).rgb, GlowShare) * Exposure;
+    float3 tone = saturate(light * (2.51 * light + 0.03) / (light * (2.43 * light + 0.59) + 0.14));
+    tone = pow(tone, 1 / 2.2);
+    float gray = dot(tone, float3(0.3, 0.59, 0.11));
+    tone = lerp(gray, tone, Saturation);
+    // cools the shadows and warms the lights a little
+    tone += lerp(float3(-0.010, 0.000, 0.016), float3(0.014, 0.004, -0.014), gray);
+    float2 corner = input.Uv * 2 - 1;
+    tone *= 0.97 * (1 - 0.20 * pow(saturate(dot(corner, corner) * 0.5), 1.5));
+    // hides the steps between the tones of the sky
+    tone += (frac(52.9829189 * frac(dot(floor(input.Uv / Texel), float2(0.06711056, 0.00583715)))) - 0.5) / 255;
+    return float4(tone, 1);
 }
 
 #define TECHNIQUE(name, vertex, pixel) technique name { pass { VertexShader = compile vs_3_0 vertex(); PixelShader = compile ps_3_0 pixel(); } }
@@ -757,3 +1019,8 @@ TECHNIQUE(Sky, PlaceCity, DrawSky)
 TECHNIQUE(Mask, PlaceCity, DrawMask)
 TECHNIQUE(Depth, PlaceDepth, WriteDepth)
 TECHNIQUE(LeafDepth, PlaceDepth, WriteLeafDepth)
+TECHNIQUE(Occlusion, PlaceScreen, DrawOcclusion)
+TECHNIQUE(SmoothOcclusion, PlaceScreen, DrawSmoothOcclusion)
+TECHNIQUE(Shrink, PlaceScreen, DrawShrink)
+TECHNIQUE(Grow, PlaceScreen, DrawGrow)
+TECHNIQUE(Finish, PlaceScreen, DrawFinish)

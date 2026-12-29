@@ -69,17 +69,20 @@ public class RaceTest
         times.Should().BeInDescendingOrder().And.NotContainNulls();
     }
 
-    [Fact]
-    public void Rivals_PassACarThatStands()
+    [Theory]
+    [InlineData(60)]
+    [InlineData(80)]
+    [InlineData(110)]
+    public void Rivals_PassACarThatStands(int index)
     {
         var race = CreateRace(0.92f);
         var (car, circuit) = (race.Player.Car, race.Player.Circuit);
-        car.Place(circuit.GetLine(60), Car.GetHeading(circuit.GetForward(60)));
-        race.Player.Progress = 60;
+        car.Place(circuit.GetLine(index), Car.GetHeading(circuit.GetForward(index)));
+        race.Player.Progress = index;
         Run(race, default, Race.CountdownTime + 25);
 
-        race.Racers.Skip(1).Should().OnlyContain(racer => racer.Progress > 80);
-        Vector2.Distance(car.Position, circuit.GetLine(60)).Should().BeLessThan(1);
+        race.Racers.Skip(1).Should().OnlyContain(racer => racer.Progress > index + 20);
+        Vector2.Distance(car.Position, circuit.GetLine(index)).Should().BeLessThan(1);
     }
 
     [Fact]

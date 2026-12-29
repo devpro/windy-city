@@ -18,15 +18,16 @@ dotnet run --project src/WindyCity
 ## Circuits
 
 Circuit           | Lap    | Way
-------------------|--------|-----------------------------------------------------------------------------------------------
-The Loop          | 5.2 km | Michigan Avenue, the river, the Willis Tower, under the elevated train, and Grant Park
-Magnificent Mile  | 2.5 km | South over the DuSable Bridge, along the river, and back over the bridge of LaSalle Street
-Lakefront         | 4.0 km | Lake Shore Drive beside the lake, and the long straight of Michigan Avenue: wide and very fast
-Skyscraper Sprint | 2.1 km | State Street, Randolph Street and LaSalle Street: short, with tight corners between the towers
-City Zigzag       | 2.7 km | Sixteen corners between LaSalle Street and Michigan Avenue, one at almost every block
-Loop Labyrinth    | 4.8 km | Twenty corners up and down the streets of the Loop, and a chicane on Michigan Avenue
+------------------|--------|-----------------------------------------------------------------------------------------------------------------------
+The Loop          | 5.5 km | Michigan Avenue, the bend of the river, two chicanes on Wacker Drive, the Willis Tower, and the lawns of Grant Park
+Magnificent Mile  | 3.6 km | Two bridges over the river, the diagonal of Kingsbury Street, and uneven steps back to Michigan Avenue
+Lakefront         | 3.8 km | Fast beside the lake, around the lawn of the museums, then one curve after the other through the park
+Skyscraper Sprint | 2.7 km | Fast bends on Wacker Drive, a parking lot, the plaza of the Flamingo, and tight corners between the towers
+Harbor Bends      | 3.6 km | The big bend of Lake Shore Drive, the road above the river, and the lawns of Millennium Park
+Grant Park        | 3.9 km | A race track on the grass, with a long straight on Columbus Drive
 
-The menu shows the map of each circuit, and starts with the Loop Labyrinth.
+The laps never change, so a time can always be beaten.
+The menu shows the map of each circuit with the best lap and its car, and starts with Grant Park.
 A checkered flag marks the start, and the dots after it go the way of the race.
 
 ## Ways to play
@@ -35,6 +36,7 @@ A checkered flag marks the start, and the dots after it go the way of the race.
   The player chooses between fourteen cars, from race cars to a pickup, a tiny Lasley, two police cars and a slow taxi.
   The rivals take the fast ones.
 - **Time trial**: alone against the clock.
+  The best lap of each circuit, and the best race for each number of laps, are kept when the game is closed.
 - **Free drive**: the walls of the race are away, and the whole center is open.
   Thirty-three sights wait there, and the panel always names the next one.
   The visit goes on another day, and the map tells again what is known about a sight that was found.
@@ -67,6 +69,8 @@ While the car rolls back, the throttle brakes it first, and then drives ahead.
   In full screen, the city is drawn at this resolution and the texts stay sharp.
 - **Picture**: from 50% to 150% of the resolution, but a 4K picture stays at 100% at most.
 - **Edges**, **Shadows** and **Details**: each part of the quality alone.
+- **Reflections**: what the cars, the windows and the water mirror: only the sky, also the city, or everything, with the wet road.
+- **Soft shade**: darkens the corners and the ground under the cars.
 - **Frame rate** and **Screen**: show the pictures per second, and switch to full screen.
 
 ## Life in the city
@@ -81,8 +85,9 @@ The line **City** of the menu makes the streets busy, calm or empty.
 
 ## Weather
 
-The menu and the pause change the weather and the time at any moment: sun, clouds, rain or snow, by day or by night.
+The menu and the pause change the weather and the time at any moment: sun, clouds, rain or snow, by day, in the evening or at night.
 Rain leaves three quarters of the grip and snow about half, for the player and for the rivals, who brake earlier too.
+In the evening the sun is low and the first lamps are on.
 At night, the street lamps, the windows and the cars give the light.
 
 ## The city

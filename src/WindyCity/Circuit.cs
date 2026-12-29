@@ -37,7 +37,8 @@ public sealed class Circuit
         var last = 0;
         for (var i = 0; i < Count; i++)
         {
-            if (last + 1 < bends.Count && Vector2.Dot(_center[i] - bends[last + 1].Place, GetForward(i)) > -1 && Vector2.Distance(_center[i], bends[last + 1].Place) < 20)
+            // looks farther from a wide corner, because the track stays away from its bend
+            if (last + 1 < bends.Count && Vector2.Dot(_center[i] - bends[last + 1].Place, GetForward(i)) > -1 && Vector2.Distance(_center[i], bends[last + 1].Place) < 20 + bends[last + 1].Radius)
             {
                 last++;
             }

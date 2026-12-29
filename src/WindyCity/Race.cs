@@ -161,7 +161,8 @@ public sealed class Race
         var near = _racers.Where(other => other != racer)
             .Select(other => (Racer: other, Gap: MathF.IEEERemainder(other.Progress - racer.Progress, circuit.Count) * Circuit.Spacing))
             .Where(other => other.Gap > -5.5f && other.Gap < 9 + MathF.Max(0, (car.Speed - other.Racer.Car.Speed) * 2.2f))
-            .OrderBy(other => MathF.Abs(other.Gap)).FirstOrDefault();
+            // looks at the car that it reaches first, because one at its side must not hide one that stands farther ahead
+            .OrderBy(other => MathF.Abs(other.Gap) / MathF.Max(1, car.Speed - other.Racer.Car.Speed)).FirstOrDefault();
         if (near.Racer is { } blocker)
         {
             var its = circuit.GetSide(blocker.Car.Position, blocker.Progress);

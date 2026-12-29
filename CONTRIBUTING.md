@@ -34,6 +34,7 @@ File                                             | Role
 `TyreTraces.cs`                                  | Remembers the marks and the smoke of the tyres
 `Contact.cs`, `Driver.cs`                        | Keep the cars out of the walls and of each other, and drive the rivals
 `Race.cs`, `LapClock.cs`                         | Run the race with its rivals, and measure the laps
+`Records.cs`                                     | Keeps the best times on the disk
 `Obstacles.cs`, `StreetFinder.cs`                | Stop the car in the open city, and find its street
 `StreetGraph.cs`, `TrafficLights.cs`             | Join the streets into a network with lanes, and switch the lights
 `Traffic.cs`, `Vehicle.cs`                       | Keep cars around the player, and drive each of them

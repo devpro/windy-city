@@ -25,6 +25,27 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
     /// </summary>
     public BlendState BlendState { get; set; } = BlendState.Opaque;
 
+    /// <summary>
+    /// Gets or sets if the picture holds amounts of light, and not the colors of a screen. The colors are then changed into light.
+    /// </summary>
+    public bool HoldsLight { get; set; }
+
+    /// <summary>
+    /// Gets or sets how strong the next shapes shine. More than one makes a lamp out of them.
+    /// </summary>
+    public float Strength
+    {
+        get => _effect.DiffuseColor.X;
+        set
+        {
+            if (value != _effect.DiffuseColor.X)
+            {
+                Flush();
+                _effect.DiffuseColor = new Vector3(value);
+            }
+        }
+    }
+
     public void Begin(Matrix view, Matrix projection)
     {
         _effect.View = view;
@@ -156,11 +177,31 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
         return new Color(color.ToVector3() * light);
     }
 
+    private static Color GetLight(Color color)
+    {
+        // takes the strength out first, because it is already in the color
+        var alpha = color.A == 0 ? 1 : color.A / 255f;
+        return new Color(Change(color.R), Change(color.G), Change(color.B), color.A / 255f);
+
+        float Change(byte value)
+        {
+            return MathF.Pow(value / 255f / alpha, 2.2f) * alpha;
+        }
+    }
+
     private void Flush()
     {
         if (_count == 0)
         {
             return;
+        }
+
+        if (HoldsLight)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                _vertices[i].Color = GetLight(_vertices[i].Color);
+            }
         }
 
         // sets every state, because SpriteBatch changes them

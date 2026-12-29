@@ -64,6 +64,31 @@ public class WeatherTest
         hardest.Should().BeLessThan(7);
     }
 
+    [Fact]
+    public void Time_GoesFromDayToEveningToNight_AndKeepsTheSky()
+    {
+        var day = new Weather(Sky.Rain, false);
+
+        var evening = day.TurnTime(1);
+        var night = evening.TurnTime(1);
+
+        new[] { day, evening, night }.Select(weather => weather.TimeName).Should().Equal("Day", "Evening", "Night");
+        night.TurnTime(1).Should().Be(day);
+        day.TurnTime(-1).Should().Be(night);
+        night.TurnTime(-1).Should().Be(evening);
+        night.Sky.Should().Be(Sky.Rain);
+    }
+
+    [Fact]
+    public void Evening_HasALowSun_AndTheFirstLamps()
+    {
+        var (day, evening, night) = (new Weather(Sky.Sun, false), new Weather(Sky.Sun, false, true), new Weather(Sky.Sun, true));
+
+        evening.Sun.Y.Should().BeInRange(0.1f, day.Sun.Y / 2);
+        evening.Lamps.Should().BeInRange(day.Lamps + 0.1f, night.Lamps - 0.1f);
+        evening.HasLights.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(Sky.Rain)]
     [InlineData(Sky.Snow)]

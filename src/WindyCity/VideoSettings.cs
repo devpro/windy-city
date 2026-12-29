@@ -7,9 +7,9 @@ public sealed record VideoSettings
 {
     public static readonly VideoSettings Beautiful = new();
 
-    public static readonly VideoSettings Balanced = new() { Picture = 100, Shadows = 2048, Details = 150 };
+    public static readonly VideoSettings Balanced = new() { Picture = 100, Shadows = 2048, Details = 150, Mirrors = 1 };
 
-    public static readonly VideoSettings Light = new() { Picture = 67, Edges = 2, Shadows = 1024, Details = 100 };
+    public static readonly VideoSettings Light = new() { Picture = 67, Edges = 2, Shadows = 1024, Details = 100, Mirrors = 0, HasSoftShade = false };
 
     // is the height from which a screen is fine enough, so that no more pixels are drawn than it has
     private const int FineHeight = 1800;
@@ -18,6 +18,7 @@ public sealed record VideoSettings
     private static readonly int[] s_edges = [0, 2, 4];
     private static readonly int[] s_shadows = [1024, 2048, 4096];
     private static readonly int[] s_details = [100, 150, 250];
+    private static readonly int[] s_mirrors = [0, 1, 2];
     private static readonly VideoSettings[] s_levels = [Light, Balanced, Beautiful];
 
     /// <summary>
@@ -48,6 +49,16 @@ public sealed record VideoSettings
     /// Gets how far the trees and the objects of the streets are real models, in percent of the shortest distance.
     /// </summary>
     public int Details { get; init; } = 250;
+
+    /// <summary>
+    /// Gets what shiny things mirror: only the sky, then the houses around, then also the picture itself on a wet road.
+    /// </summary>
+    public int Mirrors { get; init; } = 2;
+
+    /// <summary>
+    /// Gets if the corners and the gaps between things lose a part of the light.
+    /// </summary>
+    public bool HasSoftShade { get; init; } = true;
 
     /// <summary>
     /// Gets if the number of pictures per second is shown.
@@ -133,6 +144,11 @@ public sealed record VideoSettings
         return this with { Details = Turn(s_details, Details, step) };
     }
 
+    public VideoSettings TurnMirrors(int step)
+    {
+        return this with { Mirrors = Turn(s_mirrors, Mirrors, step) };
+    }
+
     /// <summary>
     /// Replaces each value that the game does not know, because a file can be changed by hand.
     /// </summary>
@@ -147,7 +163,8 @@ public sealed record VideoSettings
             Picture = s_pictures.Contains(Picture) ? Picture : Beautiful.Picture,
             Edges = s_edges.Contains(Edges) ? Edges : Beautiful.Edges,
             Shadows = s_shadows.Contains(Shadows) ? Shadows : Beautiful.Shadows,
-            Details = s_details.Contains(Details) ? Details : Beautiful.Details
+            Details = s_details.Contains(Details) ? Details : Beautiful.Details,
+            Mirrors = s_mirrors.Contains(Mirrors) ? Mirrors : Beautiful.Mirrors
         };
     }
 

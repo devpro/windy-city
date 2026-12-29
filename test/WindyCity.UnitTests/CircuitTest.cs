@@ -21,7 +21,7 @@ public sealed class CircuitTest
         var streets = Enumerable.Range(0, s_circuit.Count).Select(s_circuit.GetStreet).ToList();
 
         streets.Where((street, i) => i == 0 || streets[i - 1] != street).Should().Equal(
-            "Michigan Avenue", "Wacker Drive", "Van Buren Street", "Michigan Avenue", "Congress Plaza", "Columbus Drive", "Monroe Street", "Michigan Avenue");
+            "Michigan Avenue", "Wacker Drive", "Harrison Street", "Congress Parkway", "Congress Plaza", "Columbus Drive", "Grant Park", "Michigan Avenue");
     }
 
     [Fact]

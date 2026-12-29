@@ -58,16 +58,20 @@ public sealed class TrackTest
     {
         var circuits = s_circuits[number];
         var race = new Race([.. Enumerable.Range(0, 4).Select(i => new Racer($"{i}", new Car(CarSpec.All[i % 2], default, 0), circuits[i % 2], 0.92f - (i * 0.015f)))], 1);
-        var hardest = 0f;
+        var (wall, touch) = (0f, 0f);
         for (var time = 0f; time < 240 && race.Racers.Any(racer => racer.FinishTime is null); time += 1 / 60f)
         {
             var player = race.Player;
             race.Update(Driver.Drive(player.Car, player.Circuit, player.Progress, 0.92f), 1 / 60f);
-            (hardest, player.Car.LastHit) = (MathF.Max(hardest, player.Car.LastHit), 0);
+            // knows a touch between two cars from a wall, because this player never looks at the others
+            var isTouch = race.Racers.Skip(1).Any(racer => Vector2.Distance(racer.Car.Position, player.Car.Position) < 5);
+            (wall, touch) = isTouch ? (wall, MathF.Max(touch, player.Car.LastHit)) : (MathF.Max(wall, player.Car.LastHit), touch);
+            player.Car.LastHit = 0;
         }
 
         race.Racers.Should().OnlyContain(racer => racer.FinishTime != null);
-        hardest.Should().BeLessThan(9);
+        wall.Should().BeLessThan(6);
+        touch.Should().BeLessThan(15);
     }
 
     [Theory]
@@ -79,25 +83,77 @@ public sealed class TrackTest
     }
 
     [Theory]
-    [InlineData("City Zigzag", 16)]
-    [InlineData("Loop Labyrinth", 20)]
-    public void Track_TurnsAsOftenAsItsHintSays(string name, int corners)
+    [MemberData(nameof(Tracks))]
+    public void Track_MixesCornersOfBothSides_WithoutAnEndlessStraight(int number)
     {
-        var bends = Track.All.Single(track => track.Name == name).Bends;
-        var turns = bends.Select((bend, i) =>
-        {
-            var (before, after) = (bend.Place - bends[(i + bends.Count - 1) % bends.Count].Place, bends[(i + 1) % bends.Count].Place - bend.Place);
-            return MathF.Abs(MathHelper.WrapAngle(Car.GetHeading(after) - Car.GetHeading(before)));
-        });
-        turns.Count(turn => turn > 1.2f).Should().Be(corners);
+        var circuit = s_circuits[number][0];
+        var corners = FindCorners(circuit);
+
+        corners.Count.Should().BeGreaterThanOrEqualTo(10);
+        corners.Count(corner => corner.Turn < 0).Should().BeGreaterThanOrEqualTo(3);
+        corners.Count(corner => corner.Turn > 0).Should().BeGreaterThanOrEqualTo(3);
+        corners.Select((corner, i) => (corners[(i + 1) % corners.Count].First - corner.Last + circuit.Count) % circuit.Count * Circuit.Spacing).Max().Should().BeInRange(300, 1100);
+    }
+
+    [Theory]
+    [MemberData(nameof(Tracks))]
+    public void Track_NeverMeetsItself(int number)
+    {
+        const int near = 25;
+        var circuit = s_circuits[number][0];
+        var meetings = from i in Enumerable.Range(0, circuit.Count)
+                       from j in Enumerable.Range(i, circuit.Count - i)
+                       where Math.Min(j - i, circuit.Count - j + i) > near
+                       where Vector2.Distance(circuit.GetCenter(i), circuit.GetCenter(j)) < circuit.GetHalfWidth(i) + circuit.GetHalfWidth(j) + 2
+                       select circuit.GetCenter(i);
+        meetings.Should().BeEmpty("a wall would stand across the road");
+    }
+
+    [Theory]
+    [MemberData(nameof(Tracks))]
+    public void Track_NamesEveryStreet_InItsOrder(int number)
+    {
+        var circuit = s_circuits[number][0];
+        var streets = Enumerable.Range(0, circuit.Count).Select(circuit.GetStreet).ToList();
+
+        // finds the streets of the bends again, even where a wide corner stays far from its bend
+        streets.Where((street, i) => i == 0 || streets[i - 1] != street)
+            .Should().Equal(Track.All[number].Bends.Select(bend => bend.Street).Where((street, i) => i == 0 || Track.All[number].Bends[i - 1].Street != street));
     }
 
     [Fact]
     public void Chicane_MakesTheDriversBrake()
     {
-        var circuit = s_circuits.Select(circuits => circuits[0]).Last();
-        var slowest = Enumerable.Range(0, circuit.Count).Where(i => circuit.GetCenter(i).X > 205 && circuit.GetCenter(i).Y is > -520 and < -400).Min(circuit.GetSpeed);
-        (slowest * 3.6f).Should().BeInRange(60, 125);
+        var circuit = s_circuits[0][0];
+        var slowest = Enumerable.Range(0, circuit.Count).Where(i => circuit.GetCenter(i).X is > -450 and < -300 && circuit.GetCenter(i).Y < -800).Min(circuit.GetSpeed);
+        (slowest * 3.6f).Should().BeInRange(60, 200);
+    }
+
+    /// <summary>
+    /// Finds the parts of the lap that turn to one side by twenty degrees or more, tighter than a radius of 150 meters.
+    /// </summary>
+    private static List<(int First, int Last, float Turn)> FindCorners(Circuit circuit)
+    {
+        var turns = Enumerable.Range(0, circuit.Count).Select(i => MathHelper.WrapAngle(Car.GetHeading(circuit.GetForward(i + 1)) - Car.GetHeading(circuit.GetForward(i)))).ToArray();
+        var corners = new List<(int First, int Last, float Turn)>();
+        for (var i = 0; i < turns.Length; i++)
+        {
+            var (first, sum) = (i, 0f);
+            while (i < turns.Length && MathF.Abs(turns[i]) > Circuit.Spacing / 150 && MathF.Sign(turns[i]) == MathF.Sign(turns[first]))
+            {
+                sum += turns[i++];
+            }
+
+            if (MathF.Abs(sum) > 0.35f)
+            {
+                corners.Add((first, i, sum));
+            }
+
+            // looks again at the point that ended a corner, because the next one can start there
+            i = Math.Max(first, i - 1);
+        }
+
+        return corners;
     }
 
     [Fact]

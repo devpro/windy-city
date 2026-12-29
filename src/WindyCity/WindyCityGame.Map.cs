@@ -196,7 +196,7 @@ public sealed partial class WindyCityGame
             return meters >= 1000 ? $"{meters / 1000:0.0} km" : $"{MathF.Round(meters / 10) * 10:0} m";
         }
 
-        static string Fit(string text, float room)
+        string Fit(string text, float room)
         {
             // cuts a long name, which would leave the panel
             while (Hud.Measure(text, 2) > room)

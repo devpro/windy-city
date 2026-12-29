@@ -30,7 +30,7 @@ public sealed class SceneryView : IDisposable
     }
 
     /// <summary>
-    /// Gets or sets how much farther the models are seen, from 1.
+    /// Gets or sets how much farther the models are seen, from 1. None is seen with 0, but only the simple forms.
     /// </summary>
     public float Reach { get; set; } = 1;
 
@@ -88,6 +88,19 @@ public sealed class SceneryView : IDisposable
         }
 
         DrawFarTrees(effect, focus, frustum, "LeafDepth", true);
+    }
+
+    /// <summary>
+    /// Draws how far everything is that the player sees.
+    /// </summary>
+    public void DrawDistance(Effect effect, Vector3 eye, BoundingFrustum frustum)
+    {
+        DrawModels(effect, eye, frustum, "Depth", "LeafDepth", true);
+        SetWorld(effect, "Depth", Matrix.Identity);
+        foreach (var square in _squares.Where(square => square.Far is not null && !IsNear(square.Box, eye, 1) && frustum.Intersects(square.Box)))
+        {
+            square.Far!.Draw();
+        }
     }
 
     public void Dispose()

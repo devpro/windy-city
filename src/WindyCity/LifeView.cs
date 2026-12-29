@@ -9,6 +9,12 @@ namespace WindyCity;
 /// </summary>
 public sealed class LifeView(GraphicsDevice device, string assets) : IDisposable
 {
+    // is how much brighter than white a lamp is, which gives it its glow
+    private const float Lamp = 5;
+
+    // stays lower for the traffic lights, because a strong light turns white and loses its color
+    private const float Signal = 1.6f;
+
     private const float FarthestParked = 170;
     private const float FarthestPerson = 130;
 
@@ -103,8 +109,11 @@ public sealed class LifeView(GraphicsDevice device, string assets) : IDisposable
             var right = MeshBuilder.At(new Vector2(-signal.Direction.Y, signal.Direction.X)) * 0.15f;
             var lamp = signal.Top - new Vector3(0, color == LightColor.Red ? 0 : color == LightColor.Yellow ? 0.37f : 0.74f, 0) - (MeshBuilder.At(signal.Direction) * 0.02f);
             var light = color switch { LightColor.Red => new Color(206, 62, 52), LightColor.Yellow => new Color(214, 160, 66), _ => new Color(86, 200, 146) };
+            shapes.Strength = Signal;
             shapes.Disc(lamp, right, new Vector3(0, 0.15f, 0), light, light);
         }
+
+        shapes.Strength = 1;
 
         DrawBirds(shapes, weather, eye, time);
         DrawSteam(shapes, life, weather, eye, time);
@@ -147,7 +156,9 @@ public sealed class LifeView(GraphicsDevice device, string assets) : IDisposable
 
             void Glow(Vector3 lamp, float height, Color color, float size)
             {
+                shapes.Strength = Lamp;
                 shapes.Disc(lamp + new Vector3(0, height, 0), right * size, new Vector3(0, size, 0), color, color);
+                shapes.Strength = 1;
             }
         }
     }

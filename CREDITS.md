@@ -55,7 +55,7 @@ The people are made by [Quaternius](https://quaternius.com), under [CC0 1.0](htt
 [Man](https://poly.pizza/m/HMnuH5geEG), [Man in Suit](https://poly.pizza/m/mQnGoME1ez), [Woman Casual](https://poly.pizza/m/jpKRgGDxhk),
 [Woman in Dress](https://poly.pizza/m/zMyPlQXBzq), [Woman](https://poly.pizza/m/AQsd9ngvKU) and [Woman in Tank Top](https://poly.pizza/m/XqzeZGB7iU).
 
-The letters of the signs are the font [Overpass](https://github.com/RedHatOfficial/Overpass), under the [SIL Open Font License 1.1](https://openfontlicense.org).
+The letters of the signs and of the menus are the font [Overpass](https://github.com/RedHatOfficial/Overpass), under the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 The images of the ground and the walls come from [Poly Haven](https://polyhaven.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
