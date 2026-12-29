@@ -19,6 +19,7 @@ public class LandmarkModelsTest
     [InlineData("Harold Washington Library Center")]
     [InlineData("Kluczynski Federal Building")]
     [InlineData("Chicago Loop Post Office")]
+    [InlineData("Dirksen Federal Building and US Courthouse")]
     public void Model_StandsOnItsHouseOfTheMap(string name)
     {
         var house = CityMap.Load(Path.Combine(s_assets, "City/chicago.json")).Buildings.First(building => building.Name == name);
@@ -28,6 +29,21 @@ public class LandmarkModelsTest
 
         Vector2.Distance(inside.Aggregate(Vector2.Min), low).Should().BeLessThan(4, "only the lamps on its walls stand out");
         Vector2.Distance(inside.Aggregate(Vector2.Max), high).Should().BeLessThan(4, "only the lamps on its walls stand out");
+    }
+
+    [Theory]
+    [InlineData(0, -1)]
+    [InlineData(1, 0)]
+    [InlineData(-0.6f, 0.8f)]
+    public void Rider_LooksToTheFront(float x, float y)
+    {
+        var front = new Vector2(x, y);
+        var props = new PropBuilder();
+        LandmarkModels.AddStatue(props, Path.Combine(s_assets, "Landmarks"), new(100, 50), front, true);
+        // cuts through the head of the horse, which is far before the rider
+        var points = props.Groups.SelectMany(group => group.Mesh.GetOutline(2.05f + 2.9f)).Select(line => Vector2.Dot(line.From - new Vector2(100, 50), front)).ToArray();
+        points.Max().Should().BeGreaterThan(1.5f);
+        points.Min().Should().BeGreaterThan(-1.5f);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Xna.Framework;
 using SampleKit.Models;
 using static WindyCity.MeshBuilder;
@@ -9,7 +10,8 @@ namespace WindyCity;
 /// </summary>
 public static class LandmarkModels
 {
-    private static readonly string[] s_houses = ["Harold Washington Library Center", "Kluczynski Federal Building", "Chicago Loop Post Office"];
+    private static readonly string[] s_houses = ["Harold Washington Library Center", "Kluczynski Federal Building", "Chicago Loop Post Office", "Dirksen Federal Building and US Courthouse", "Park Tower"];
+    private static readonly ConcurrentDictionary<string, Lazy<GltfModel>> s_models = [];
 
     /// <summary>
     /// Tells if a model stands in the place of a building.
@@ -34,10 +36,34 @@ public static class LandmarkModels
             obstacles.AddWall(from, to);
         }
 
+        var court = Matrix.CreateRotationY(0.014f) * Matrix.CreateTranslation(-162.2f, Pavement.Height - 0.05f, 20);
+        Add(props, folder, "dirksen_united_states_courthouse", court, part => part.Material switch { "offices" => 0.5f, "lobby" => 0.12f, _ => 0 });
+        Add(props, folder, "park_tower_chicago", Matrix.CreateTranslation(145, Pavement.Height, -2014.2f), _ => 0.02f);
+        // sets Ceres, the goddess of grain, on the roof of the Board of Trade, where she looks along LaSalle Street
+        Add(props, folder, "statue_of_demetra", Matrix.CreateScale(9.4f) * Turn(-Vector2.UnitY) * Matrix.CreateTranslation(-436.5f, 193.4f, 151.5f), _ => 0.02f, new Vector3(0.5f, 0.52f, 0.54f), 0.7f);
+
         foreach (var south in new[] { -80f, -44 })
         {
             Add(props, folder, "chicago_lions_art_institute", Matrix.CreateTranslation(238.5f, Pavement.Height, south), _ => 0);
             obstacles.AddRing([new(236.2f, south - 1), new(240.7f, south - 1), new(240.7f, south + 1), new(236.2f, south + 1)]);
+        }
+    }
+
+    /// <summary>
+    /// Sets a figure of bronze on the base of a statue.
+    /// </summary>
+    /// <param name="front">The direction to which it looks.</param>
+    /// <param name="isRider">Tells if the base is long enough for a horse.</param>
+    public static void AddStatue(PropBuilder props, string folder, Vector2 place, Vector2 front, bool isRider)
+    {
+        var world = Turn(front) * Matrix.CreateTranslation(At(place, SmallBuildings.PedestalHeight));
+        if (isRider)
+        {
+            Add(props, folder, "equestrian_statue_of_napoleon", world, _ => 0, metal: 0.4f);
+        }
+        else
+        {
+            Add(props, folder, "statue_of_demetra", Matrix.CreateScale(2.6f) * world, _ => 0, new Vector3(0.12f, 0.2f, 0.16f), 0.4f);
         }
     }
 
@@ -51,21 +77,28 @@ public static class LandmarkModels
         return props;
     }
 
+    // turns a statue, whose file looks to the west
+    private static Matrix Turn(Vector2 front)
+    {
+        return Matrix.CreateRotationY(MathF.Atan2(front.Y, -front.X));
+    }
+
     private static string GetGroup(GltfModel model, ModelPart part)
     {
         return part.Image is null ? "" : $"{model.Parts.First(other => other.Image is not null && other.Image.AsSpan().SequenceEqual(part.Image)).Node}";
     }
 
-    private static MeshBuilder Add(PropBuilder props, string folder, string file, Matrix world, Func<ModelPart, float> getGlow)
+    private static MeshBuilder Add(PropBuilder props, string folder, string file, Matrix world, Func<ModelPart, float> getGlow, Vector3? tint = null, float metal = 0)
     {
-        var model = GltfModel.Load(Path.Combine(folder, $"{file}.glb"));
+        // reads each file once, because the same statue stands at many places
+        var model = s_models.GetOrAdd(Path.Combine(folder, $"{file}.glb"), path => new Lazy<GltfModel>(() => GltfModel.Load(path))).Value;
         var shape = new MeshBuilder();
         foreach (var part in model.Parts)
         {
             var place = model.RestMatrices[part.Node] * world;
-            var roughness = part.Material switch { "glass" => 0.1f, "offices" => 0.35f, "body" => 0.4f, "lion" => 0.55f, _ => 0.8f };
+            var roughness = part.Material switch { "glass" => 0.1f, "offices" => 0.35f, "body" => 0.4f, "lion" or "rider" or "goddess" => 0.55f, _ => 0.8f };
             // joins the parts that share an image, because each group costs a draw for every car of a train
-            props.Add(file, part with { Material = GetGroup(model, part) }, false, place, part.Color, Plain(roughness, part.Material == "body" ? 0.4f : 0, getGlow(part)));
+            props.Add(file, part with { Material = GetGroup(model, part) }, false, place, part.Color * (tint ?? Vector3.One), Plain(roughness, part.Material == "body" ? 0.4f : metal, getGlow(part)));
             shape.Add(part, place, Color.White, Plain());
         }
 

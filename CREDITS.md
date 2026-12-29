@@ -35,9 +35,13 @@ Two more sets of [Chicago](https://sketchfab.com/3d-models/chicago-buildings-950
 The [corner shops](https://sketchfab.com/3d-models/brooklyn-street-twin-buildings-low-poly-4038dd25616d420989b11c65a57fd35b) are made by [B0rn2D13](https://sketchfab.com/B0rn2D13),
 and the [brick houses](https://sketchfab.com/3d-models/low-poly-residential-buildings-302766f5645a41ed8c6b9c35c2020687) by [Arsen Ismailov](https://sketchfab.com/fdgasd7).
 
-The [Harold Washington Library](https://sketchfab.com/3d-models/harold-washington-library-center-05c0ac39b61f403ba3693a2a8c6498b7)
-and the [Kluczynski Federal Building](https://sketchfab.com/3d-models/kluczynski-federal-building-f8bfb4cd944c4a64945f8b521813b2ee), with its post office and the Flamingo,
+The [Harold Washington Library](https://sketchfab.com/3d-models/harold-washington-library-center-05c0ac39b61f403ba3693a2a8c6498b7),
+the [Kluczynski Federal Building](https://sketchfab.com/3d-models/kluczynski-federal-building-f8bfb4cd944c4a64945f8b521813b2ee), with its post office and the Flamingo,
+and the [Dirksen Courthouse](https://sketchfab.com/3d-models/dirksen-united-states-courthouse-f0f0509efa9f4fe0926c448673f0160d)
 are made by [BoldlyBuilding](https://sketchfab.com/TitanicKyle), and the [train](https://sketchfab.com/3d-models/cta-5000-b9befda301b84487a5312ee51fdf8dae) by [Leafia dev.](https://sketchfab.com/Chano_old)
+The [Park Tower](https://sketchfab.com/3d-models/park-tower-chicago-fa82b5beb9a9427698dafd2c3867ebf9) is made by [aitortilla01](https://sketchfab.com/aitortilla01).
+The statues are the [rider](https://sketchfab.com/3d-models/equestrian-statue-of-napoleon-ad3fe0536f4f40c5a2de5b5649b2e639) by [Loïc Norgeot](https://sketchfab.com/norgeotloic)
+and the [goddess](https://sketchfab.com/3d-models/statue-of-demetra-bee70870bf3c4c13aeac8c7a019684e7) by [Angel Cormier](https://sketchfab.com/angelcormier).
 
 What stands in the streets is made by:
 

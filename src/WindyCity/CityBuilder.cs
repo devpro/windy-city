@@ -66,12 +66,13 @@ public sealed class CityBuilder
     private readonly ILookup<Point, Vector2[]> _houses;
     private readonly ILookup<Point, Vector2> _trees;
     private readonly Signs? _signs;
+    private readonly string? _assets;
     private readonly ILookup<Point, Vector2> _lamps;
 
     /// <param name="assets">The folder with the models, or null for a city without them.</param>
     public CityBuilder(CityMap map, Circuit circuit, Random random, string? assets = null)
     {
-        (_map, _circuit, _random) = (map, circuit, random);
+        (_map, _circuit, _random, _assets) = (map, circuit, random, assets);
         Scenery = new Scenery(assets);
         _avenue = [.. Enumerable.Range(0, circuit.Count).Where(i => s_avenues.Contains(circuit.GetStreet(i)))];
         _roads = map.Streets.SelectMany(street => Lines.Resample(street.Points, 6, false).Select(point => (Point: point, Half: street.Width / 2))).ToLookup(road => GetKey(road.Point));
@@ -492,7 +493,18 @@ public sealed class CityBuilder
         }
 
         // gives the obstacles too, because a shelter may be longer than its outline on the map
-        SmallBuildings.Add(Solids, Scenery, building, FindRoad(building.Outline, streets), Obstacles);
+        var road = FindRoad(building.Outline, streets);
+        SmallBuildings.Add(Solids, Scenery, building, road, Obstacles);
+        if (_assets is not null && SmallBuildings.HasStatue(building))
+        {
+            var (low, high) = (building.Outline.Aggregate(Vector2.Min), building.Outline.Aggregate(Vector2.Max));
+            var (middle, size) = ((low + high) / 2, high - low);
+            var toRoad = (road ?? middle - Vector2.UnitX) - middle;
+            var isRider = MathF.Max(size.X, size.Y) > 4;
+            // lets a horse stand along its base, and a person look straight to the road
+            var front = !isRider ? Vector2.Normalize(toRoad) : size.X > size.Y ? new Vector2(toRoad.X < 0 ? -1 : 1, 0) : new Vector2(0, toRoad.Y < 0 ? -1 : 1);
+            LandmarkModels.AddStatue(Props, Path.Combine(_assets, "Landmarks"), middle, front, isRider);
+        }
     }
 
     /// <summary>

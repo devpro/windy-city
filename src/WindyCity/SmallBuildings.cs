@@ -13,11 +13,27 @@ public static class SmallBuildings
     /// </summary>
     public const float Pedestal = 0.8f;
 
+    /// <summary>
+    /// Is the height of the base, on which a model of a statue stands.
+    /// </summary>
+    public const float PedestalHeight = 2.05f;
+
+    // is the size from which a monument is a ring of columns, in square meters
+    private const float RingArea = 24;
+
     private static readonly Color s_iron = new(44, 48, 48);
     private static readonly Color s_glass = new(52, 62, 68);
     private static readonly Color s_stone = new(172, 166, 152);
     private static readonly Color s_concrete = new(148, 145, 138);
     private static readonly Color[] s_paints = [new(46, 66, 56), new(58, 56, 54), new(118, 92, 68), new(150, 146, 136), new(62, 74, 84)];
+
+    /// <summary>
+    /// Tells if a monument is the base of a statue.
+    /// </summary>
+    public static bool HasStatue(Building building)
+    {
+        return building.Kind == BuildingKind.Monument && MathF.Abs(Polygon.GetArea(building.Outline)) <= RingArea;
+    }
 
     /// <param name="road">The place on a street that the building looks to, or null when none is near.</param>
     public static void Add(MeshBuilder solids, Scenery scenery, Building building, Vector2? road, Obstacles? obstacles = null)
@@ -153,7 +169,7 @@ public static class SmallBuildings
 
     private static void AddMonument(MeshBuilder solids, Vector2[] outline, Vector2 middle)
     {
-        if (MathF.Abs(Polygon.GetArea(outline)) > 24)
+        if (MathF.Abs(Polygon.GetArea(outline)) > RingArea)
         {
             // draws a row of columns under a ring of stone
             AddSlab(solids, outline, 0, 0.5f, s_stone);
@@ -169,13 +185,7 @@ public static class SmallBuildings
 
         AddSlab(solids, outline, 0, 0.35f, s_stone);
         AddSlab(solids, Shrink(Pedestal), 0.35f, 1.9f, s_stone);
-        AddSlab(solids, Shrink(0.9f), 1.9f, 2.05f, s_stone);
-        // stands for a figure in a long coat, whose details nobody sees from the road
-        var bronze = new Color(74, 104, 92);
-        var metal = Plain(0.5f, 0.45f);
-        solids.Beam(At(middle, 2.05f), At(middle, 3.15f), 0.62f, 0.5f, bronze, metal);
-        solids.Beam(At(middle, 3.1f), At(middle, 3.8f), 0.74f, 0.42f, bronze, metal);
-        solids.Beam(At(middle, 3.8f), At(middle, 4.16f), 0.27f, 0.27f, bronze, metal);
+        AddSlab(solids, Shrink(0.9f), 1.9f, PedestalHeight, s_stone);
 
         Vector2[] Shrink(float share)
         {

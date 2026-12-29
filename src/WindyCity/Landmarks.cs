@@ -41,7 +41,7 @@ public static class Landmarks
         AddPicasso(city, new Vector2(-265, -515));
         AddFountainFaces(solids);
         AddPavilion(city);
-        AddCeres(solids, new Vector3(-436.5f, 184, 151.5f));
+        AddSteps(solids, new Vector3(-436.5f, 184, 151.5f));
         AddGoldenTop(solids, new Vector3(164.5f, 138.9f, -847));
         AddClock(solids, new Vector2(-58.5f, -482));
         AddClock(solids, new Vector2(-58.5f, -600));
@@ -411,23 +411,13 @@ public static class Landmarks
     }
 
     /// <summary>
-    /// Sets Ceres on the roof of the Board of Trade. She has no face, because no house was high enough to see it.
+    /// Builds the steps on the roof of the Board of Trade, on which the model of Ceres stands.
     /// </summary>
-    private static void AddCeres(MeshBuilder solids, Vector3 place)
+    private static void AddSteps(MeshBuilder solids, Vector3 place)
     {
-        var metal = Plain(0.35f, 0.7f);
         foreach (var (height, width) in new[] { (0f, 11f), (2.4f, 8), (4.8f, 5), (7, 2.8f) })
         {
             solids.Beam(place + new Vector3(-width / 2, height + 2.4f, 0), place + new Vector3(width / 2, height + 2.4f, 0), width, 2.4f, new Color(108, 116, 110), Plain(0.5f, 0.3f));
-        }
-
-        var foot = place + new Vector3(0, 9.4f, 0);
-        AddBody(solids, foot + new Vector3(0, 2.2f, 0), new(1.05f, 2.6f, 0.9f), s_steel, metal);
-        AddBody(solids, foot + new Vector3(0, 5.4f, 0), new(1, 1.9f, 0.7f), s_steel, metal);
-        AddBody(solids, foot + new Vector3(0, 7.9f, 0), new(0.5f, 0.75f, 0.5f), s_steel, metal);
-        foreach (var side in new[] { -1, 1 })
-        {
-            solids.Beam(foot + new Vector3(side * 0.9f, 6.6f, 0), foot + new Vector3(side * 1.5f, 3.6f, -0.6f), 0.4f, 0.4f, s_steel, metal);
         }
     }
 
