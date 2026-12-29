@@ -178,7 +178,16 @@ public sealed class MeshBuilder(float cell = 200)
     /// </summary>
     public IEnumerable<(Vector2 From, Vector2 To)> GetOutline(float height)
     {
-        foreach (var (vertices, indices) in _cells.Values)
+        return GetOutline(height, null);
+    }
+
+    /// <summary>
+    /// Finds the same lines, but leaves out what is farther than a square from a place.
+    /// </summary>
+    public IEnumerable<(Vector2 From, Vector2 To)> GetOutline(float height, Vector2? near)
+    {
+        var square = GetSquare(At(near ?? default), cell);
+        foreach (var (vertices, indices) in _cells.Where(cell => near is null || (Math.Abs(cell.Key.X - square.X) < 2 && Math.Abs(cell.Key.Y - square.Y) < 2)).Select(cell => cell.Value))
         {
             for (var i = 0; i < indices.Count; i += 3)
             {

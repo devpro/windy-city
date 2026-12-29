@@ -383,6 +383,15 @@ public sealed class CityBuilder
             case { Name: "Wrigley Building", Height: > 100 }:
                 FamousTowers.AddWrigleyCrown(Solids, building.Outline, building.Height);
                 return [building with { Height = FamousTowers.WrigleyCrown }];
+            case { Name: "Tribune Tower", Height: > 100 }:
+                FamousTowers.AddTribuneCrown(Solids, building.Outline, Facades.Choose(building, new Random(1)).Bay, building.Height);
+                return [building with { Height = FamousTowers.TribuneCrown }];
+            case { Name: "St. Regis Chicago", Height: > 100 }:
+                FamousTowers.AddStRegis(Solids, building.Outline, building.Height, building.Height is > 200 and < 300 ? -1 : 1);
+                return [];
+            case { Name: "Aon Center", Height: < 345 }:
+                FamousTowers.AddAonCrown(Solids, building.Outline, building.Height);
+                return [building];
             case { Name: "Marina City 1" or "Marina City 2", Base: > 0 }:
                 FamousTowers.AddMarinaFlats(Solids, building.Outline, building.Base, building.Height);
                 return [];

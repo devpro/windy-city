@@ -13,6 +13,11 @@ public static class FamousTowers
     /// </summary>
     public const float WrigleyCrown = 91;
 
+    /// <summary>
+    /// Is the height at which the crown of the Tribune Tower begins.
+    /// </summary>
+    public const float TribuneCrown = 106;
+
     private static readonly Color s_white = new(200, 199, 194);
     private static readonly Color s_red = new(150, 62, 52);
     private static readonly Color s_black = new(30, 29, 30);
@@ -233,6 +238,115 @@ public static class FamousTowers
         }
     }
 
+    /// <summary>
+    /// Adds the stone ribs of the Tribune Tower, and its crown: a tower with eight sides, held by arches that stand free around it.
+    /// </summary>
+    public static void AddTribuneCrown(MeshBuilder solids, Vector2[] outline, float bay, float top)
+    {
+        var stone = new Color(172, 164, 146);
+        // is lit from below at night
+        var lit = Plain(0.8f, 0, 0.03f);
+        var center = GetMiddle(outline);
+        for (var i = 0; i < outline.Length; i++)
+        {
+            var (a, b) = (outline[i], outline[(i + 1) % outline.Length]);
+            var count = Math.Max(1, (int)MathF.Round(Vector2.Distance(a, b) / bay));
+            for (var j = 0; j < count; j++)
+            {
+                // starts over the low house around the tower
+                var foot = Vector2.Lerp(a, b, j / (float)count);
+                solids.Beam(At(foot, 25), At(foot, TribuneCrown + 2.5f), 0.8f, 0.8f, stone, Plain());
+            }
+        }
+
+        const float inner = 9.2f;
+        const float outer = 13.4f;
+        var ring = GetCircle(center, inner, 8, 0.5f);
+        AddWindows(solids, ring, TribuneCrown - 1, 131, new Color(stone, 90), 24, new Vector2(12.5f, 0.84f), 0.4f);
+        AddDrum(solids, GetCircle(center, inner + 0.5f, 8, 0.5f), 131, 133.5f, stone, lit, true);
+        AddDrum(solids, GetCircle(center, inner - 2.6f, 8, 0.5f), 133.5f, 137, stone, lit);
+        var piers = GetCircle(center, outer, 8, 0.5f);
+        for (var i = 0; i < 8; i++)
+        {
+            var (pier, wall) = (piers[i], ring[i]);
+            solids.Beam(At(pier, TribuneCrown - 1), At(pier, 121), 1.5f, 1.5f, stone, lit);
+            AddCone(solids, GetCircle(pier, 1, 4, 0.5f), 121, 126, stone, lit);
+            // bends up to the wall, as a half arch
+            var last = At(pier, 116);
+            for (var j = 1; j <= 5; j++)
+            {
+                var share = j / 5f;
+                var next = At(Vector2.Lerp(pier, wall, share), 116 + (10 * MathF.Sin(share * MathHelper.PiOver2)));
+                solids.Beam(last, next, 0.8f, 1.5f, stone, lit);
+                last = next;
+            }
+
+            solids.Beam(At(wall, TribuneCrown - 1), At(wall, 134.5f), 1.1f, 1.1f, stone, lit);
+            AddCone(solids, GetCircle(wall, 0.8f, 4, 0.5f), 134.5f, top, stone, lit);
+        }
+    }
+
+    /// <summary>
+    /// Adds a tower of the St. Regis, whose walls lean out and in again. Two towers side by side go opposite ways, and so fit together.
+    /// </summary>
+    /// <param name="way">Is 1 for a tower that starts by growing, and -1 for its neighbour.</param>
+    public static void AddStRegis(MeshBuilder solids, Vector2[] outline, float height, int way)
+    {
+        const float floor = 3.2f;
+        const float half = floor * 7;
+        const float depth = 0.07f;
+        // is the floor that is empty, so that the wind goes through the highest tower
+        const float gap = half * 13;
+        var center = GetMiddle(outline);
+        var glass = new Color(96, 130, 138, 90);
+        var low = 0f;
+        for (var next = half; low < height; next += half * 2)
+        {
+            var high = MathF.Min(next, height);
+            var (from, to) = (Scale(outline, center, GetSize(low)), Scale(outline, center, GetSize(high)));
+            // shows the shops on the lowest floor only
+            AddWindows(solids, from, low, high, low == 0 ? new Color(glass, 200) : glass, 56, new Vector2(floor, 0.84f), 0.92f, to);
+            low = high;
+            if (MathF.Abs(low - gap) < 0.1f && height > 300)
+            {
+                AddRing(solids, to, Scale(to, center, 0.7f), low, _ => 0, Vector3.Up);
+                AddBand(solids, Scale(to, center, 0.7f), low, low + (floor * 2), new Color(40, 44, 46), Plain());
+                foreach (var corner in to.Where((_, i) => i % 2 == 0))
+                {
+                    var foot = Vector2.Lerp(corner, center, 0.06f);
+                    solids.Beam(At(foot, low), At(foot, low + (floor * 2)), 1, 1, s_concrete, Plain());
+                }
+
+                low += floor * 2;
+                AddRing(solids, Scale(outline, center, GetSize(low)), Scale(to, center, 0.7f), low, _ => 0, Vector3.Down);
+            }
+        }
+
+        solids.Flat(Scale(outline, center, GetSize(height)), height, new Color(120, 128, 130), Plain());
+
+        // goes from the outline of the map at the ground to its widest and its narrowest form in turn
+        float GetSize(float at)
+        {
+            var share = at / half;
+            var turn = (share + 1) % 4;
+            return 1 + (depth * way * (turn < 2 ? turn - 1 : 3 - turn));
+        }
+    }
+
+    /// <summary>
+    /// Adds the ring of light at the top of the Aon Center.
+    /// </summary>
+    public static void AddAonCrown(MeshBuilder solids, Vector2[] outline, float height)
+    {
+        AddBand(solids, Scale(outline, GetMiddle(outline), 1.004f), height - 4.6f, height - 1, s_white, Plain(0.5f, 0, 0.09f));
+    }
+
+    // finds the middle of a house whose corners stand closer to each other on one side
+    private static Vector2 GetMiddle(Vector2[] outline)
+    {
+        return (outline.Aggregate(Vector2.Min) + outline.Aggregate(Vector2.Max)) / 2;
+    }
+
     private static Vector2 GetCenter(Vector2[] outline)
     {
         return outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / outline.Length;
@@ -243,9 +357,9 @@ public static class FamousTowers
         return [.. outline.Select(point => center + ((point - center) * size))];
     }
 
-    private static Vector2[] GetCircle(Vector2 center, float radius, int sides)
+    private static Vector2[] GetCircle(Vector2 center, float radius, int sides, float turn = 0)
     {
-        return [.. Enumerable.Range(0, sides).Select(i => center + (radius * new Vector2(MathF.Cos(i * MathHelper.TwoPi / sides), MathF.Sin(i * MathHelper.TwoPi / sides))))];
+        return [.. Enumerable.Range(0, sides).Select(i => center + (radius * new Vector2(MathF.Cos((i + turn) * MathHelper.TwoPi / sides), MathF.Sin((i + turn) * MathHelper.TwoPi / sides))))];
     }
 
     private static void AddBand(MeshBuilder solids, Vector2[] ring, float low, float high, Color color, Vector4 style)
@@ -263,7 +377,8 @@ public static class FamousTowers
     /// </summary>
     /// <param name="floor">The height of a floor, then the share of it that is glass.</param>
     /// <param name="width">The share of glass along the wall.</param>
-    private static void AddWindows(MeshBuilder solids, Vector2[] ring, float low, float high, Color color, int count, Vector2 floor, float width = 0.86f)
+    /// <param name="upper">The ring at the top, for a wall that leans.</param>
+    private static void AddWindows(MeshBuilder solids, Vector2[] ring, float low, float high, Color color, int count, Vector2 floor, float width = 0.86f, Vector2[]? upper = null)
     {
         var center = GetCenter(ring);
         var length = ring.Select((point, i) => Vector2.Distance(point, ring[(i + 1) % ring.Length])).Sum();
@@ -273,7 +388,11 @@ public static class FamousTowers
             var (a, b) = (ring[i], ring[(i + 1) % ring.Length]);
             var next = walked + Vector2.Distance(a, b);
             // counts the height from the foot of the wall, so that no floor is cut
-            solids.Quad(At(a, low), At(b, low), At(b, high), At(a, high), GetNormal(a, b, center), color, new Vector4(length / count, floor.X, width, floor.Y), new(walked, 0), new(next, high - low));
+            var (topA, topB) = upper is null ? (a, b) : (upper[i], upper[(i + 1) % ring.Length]);
+            // leans the normal with the wall, because the glass then mirrors another part of the sky
+            var lean = Vector2.Dot(((topA + topB) - (a + b)) / 2, Vector2.Normalize(((a + b) / 2) - center)) / (high - low);
+            var normal = Vector3.Normalize(GetNormal(a, b, center) - (Vector3.Up * lean));
+            solids.Quad(At(a, low), At(b, low), At(topB, high), At(topA, high), normal, color, new Vector4(length / count, floor.X, width, floor.Y), new(walked, 0), new(next, high - low));
             walked = next;
         }
     }
