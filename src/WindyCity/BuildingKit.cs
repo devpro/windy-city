@@ -28,6 +28,11 @@ public sealed class BuildingKit
     /// </summary>
     public string? LastModel { get; private set; }
 
+    /// <summary>
+    /// Gets the sides without a wall of the model that was placed last, as lines on the ground.
+    /// </summary>
+    public IReadOnlyList<(Vector2 From, Vector2 To)> LastOpenings { get; private set; } = [];
+
     public BuildingKit(string folder)
     {
         AddSet(Path.Combine(folder, "downtown_buildings_set_-_low_poly_model.glb"));
@@ -61,6 +66,17 @@ public sealed class BuildingKit
             props.Add(found.File, part, false, found.Model.RestMatrices[part.Node] * world, part.Color * 0.92f, MeshBuilder.Plain(0.75f));
         }
 
+        LastOpenings =
+        [
+            .. FindOpenSides(found).Select(side =>
+            {
+                // stands a little inside, so that the corners of the model hide its edges
+                var (out1, along) = (side * ((found.Size / 2) - new Vector3(0.12f)), new Vector3(side.Z, 0, -side.X) * found.Size / 2);
+                var middle = found.Foot + out1;
+                var (a, b) = (Vector3.Transform(middle + along, world), Vector3.Transform(middle - along, world));
+                return (new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
+            })
+        ];
         return true;
     }
 
@@ -161,6 +177,69 @@ public sealed class BuildingKit
             var corners = group.SelectMany(part => part.Vertices.Select(vertex => Vector3.Transform(vertex.Position, model.RestMatrices[part.Node])));
             var box = BoundingBox.CreateFromPoints(corners);
             _houses.Add(new House(Path.GetFileName(path), model, [.. group], box.Max - box.Min, new Vector3((box.Min.X + box.Max.X) / 2, box.Min.Y, (box.Min.Z + box.Max.Z) / 2)));
+        }
+    }
+
+    /// <summary>
+    /// Finds the sides of a model that have no wall, because its author showed it from the front only.
+    /// </summary>
+    private static List<Vector3> FindOpenSides(House house)
+    {
+        const int cells = 12;
+        var low = house.Foot - new Vector3(house.Size.X / 2, 0, house.Size.Z / 2);
+        // counts from 0 to 1 on each axis of the box
+        var triangles = house.Parts.SelectMany(part =>
+        {
+            var corners = part.Vertices.Select(vertex => (Vector3.Transform(vertex.Position, house.Model.RestMatrices[part.Node]) - low) / house.Size).ToArray();
+            return part.Indices.Chunk(3).Select(index => (A: corners[index[0]], B: corners[index[1]], C: corners[index[2]]));
+        }).ToArray();
+        return [.. new[] { Vector3.Right, Vector3.Left, Vector3.Backward, Vector3.Forward }.Where(side =>
+        {
+            var covered = new bool[cells, cells];
+            foreach (var (a, b, c) in triangles)
+            {
+                // looks at the outer third only, because the far wall is seen through an open side
+                if (GetDepth(a) > 0.34f && GetDepth(b) > 0.34f && GetDepth(c) > 0.34f)
+                {
+                    continue;
+                }
+
+                var (p, q, s) = (GetPlace(a), GetPlace(b), GetPlace(c));
+                var area = Cross(q - p, s - p);
+                if (MathF.Abs(area) < 0.000001f)
+                {
+                    continue;
+                }
+
+                var (from, to) = (Vector2.Min(p, Vector2.Min(q, s)) * cells, Vector2.Max(p, Vector2.Max(q, s)) * cells);
+                for (var x = Math.Max(0, (int)from.X); x < Math.Min(cells, to.X); x++)
+                {
+                    for (var y = Math.Max(0, (int)from.Y); y < Math.Min(cells, to.Y); y++)
+                    {
+                        var place = new Vector2(x + 0.5f, y + 0.5f) / cells;
+                        var (u, v) = (Cross(place - p, s - p) / area, Cross(q - p, place - p) / area);
+                        covered[x, y] |= u >= 0 && v >= 0 && u + v <= 1 && GetDepth(a + ((b - a) * u) + ((c - a) * v)) <= 0.34f;
+                    }
+                }
+            }
+
+            return covered.Cast<bool>().Count(isCovered => isCovered) < cells * cells / 2;
+
+            float GetDepth(Vector3 corner)
+            {
+                var along = side.X != 0 ? corner.X : corner.Z;
+                return side.X + side.Z > 0 ? 1 - along : along;
+            }
+
+            Vector2 GetPlace(Vector3 corner)
+            {
+                return new Vector2(side.X != 0 ? corner.Z : corner.X, corner.Y);
+            }
+        })];
+
+        static float Cross(Vector2 a, Vector2 b)
+        {
+            return (a.X * b.Y) - (a.Y * b.X);
         }
     }
 

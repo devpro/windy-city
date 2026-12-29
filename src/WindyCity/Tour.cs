@@ -28,7 +28,7 @@ public sealed class Tour(IReadOnlyList<Sight> sights)
         new("Merchandise Mart", "It was the largest building in the world when it opened in 1930.", new(-684, -1059), 110),
         new("Union Station", "Its great stairs are in the film The Untouchables.", new(-1050, 36), 100),
         new("Navy Pier", "It opened in 1916, and goes a kilometer into the lake. Its wheel is 60 meters high.", new(1618, -1396), 85),
-        new("The Flamingo", "Alexander Calder made it in 1974. It is 16 meters high, and weighs 45 tons.", new(-222, 8), 55),
+        new("The Flamingo", "Alexander Calder made it in 1974. It is 16 meters high, and weighs 45 tons.", new(-219, 15), 55),
         new("The Picasso", "A gift of Pablo Picasso to the city in 1967. He never said what it shows.", new(-265, -515), 65),
         new("Route 66", "The old road to Los Angeles begins here, on Adams Street. It was 3900 kilometers long.", new(203, -36), 40),
         new("Crown Fountain", "Its two towers of glass show the faces of a thousand people of Chicago.", new(269, -276), 60),

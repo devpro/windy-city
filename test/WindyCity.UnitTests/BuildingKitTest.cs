@@ -31,6 +31,21 @@ public sealed class BuildingKitTest
     }
 
     [Fact]
+    public void ModelWithoutABackWall_TellsWhichSideIsOpen()
+    {
+        var map = CityMap.Load(Path.Combine(AppContext.BaseDirectory, "Assets/City/chicago.json"));
+        var kit = new BuildingKit(Path.Combine(AppContext.BaseDirectory, "Assets/Buildings"));
+        // shows its back to the plaza of the Flamingo
+        var house = map.Buildings.First(building => building.Name == "Wintrust Financial Corparation");
+        var center = new Vector2(-374.8f, 57.2f);
+        var road = new Vector2[] { new(-90, 0), new(90, 0), new(0, -90), new(0, 90) }.Select(way => center + way).First(road => kit.FindScale(house, road) is not null);
+        kit.TryPlace(new PropBuilder(), house, road).Should().BeTrue();
+        kit.LastOpenings.Should().NotBeEmpty();
+        // puts the outside of the new wall on the side that looks away from the house
+        kit.LastOpenings.Should().OnlyContain(side => Vector2.Dot(new Vector2(side.To.Y - side.From.Y, side.From.X - side.To.X), ((side.From + side.To) / 2) - center) > 0);
+    }
+
+    [Fact]
     public void ModelsOfTheCity_KeepTheirFloorsAtTheHeightOfAPerson()
     {
         var map = CityMap.Load(Path.Combine(AppContext.BaseDirectory, "Assets/City/chicago.json"));

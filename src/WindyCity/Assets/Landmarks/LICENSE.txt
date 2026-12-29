@@ -1,0 +1,9 @@
+These models are changed: they have fewer triangles and smaller images, and some parts are left out or moved.
+
+Under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+harold_washington_library_center.glb, by BoldlyBuilding: https://sketchfab.com/3d-models/harold-washington-library-center-05c0ac39b61f403ba3693a2a8c6498b7
+kluczynski_federal_building.glb, by BoldlyBuilding: https://sketchfab.com/3d-models/kluczynski-federal-building-f8bfb4cd944c4a64945f8b521813b2ee
+cta_5000.glb, by Leafia dev.: https://sketchfab.com/3d-models/cta-5000-b9befda301b84487a5312ee51fdf8dae
+
+Under CC-BY-NC 4.0, so never for sale: https://creativecommons.org/licenses/by-nc/4.0/
+chicago_lions_art_institute.glb, by John Helman: https://sketchfab.com/3d-models/chicago-lions-art-institute-9cabcad7ba594d6b8016b31e8eb0ca92

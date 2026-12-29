@@ -72,7 +72,7 @@ public sealed class CityRenderer : IDisposable
     private readonly List<Mesh> _decks;
     private readonly List<Mesh> _kerbs;
     private readonly List<Mesh> _kerbTops;
-    private readonly List<Mesh> _trainCar;
+    private readonly List<(Texture2D Image, List<Mesh> Meshes)> _trainCar;
     private readonly List<Mesh> _wheel;
     private readonly List<Mesh> _cabin;
     private readonly List<Mesh> _plane;
@@ -110,13 +110,9 @@ public sealed class CityRenderer : IDisposable
         white.SetData([Color.White]);
         _images["white"] = white;
         _scenery = new SceneryView(device, assets, city.Scenery, white);
-        _props = [.. city.Props.Groups.Select((group, i) =>
-        {
-            var image = group.Image is null ? white : _images[$"prop {i}"] = Images.Load(device, group.Image);
-            return (image, group.Mesh.Build(device));
-        })];
+        _props = LoadProps(city.Props, "prop");
         _walls = city.Walls.ToDictionary(wall => wall.Key, wall => wall.Value.Build(device));
-        _trainCar = CityBuilder.CreateTrainCar().Build(device);
+        _trainCar = LoadProps(LandmarkModels.CreateTrainCar(Path.Combine(assets, "Landmarks")), "train");
         (_wheel, _cabin) = (NavyPier.CreateWheel().Build(device), NavyPier.CreateCabin().Build(device));
         Vector2[] land = [new(-3200, -3600), new(4200, -3600), new(4200, 3600), new(-3200, 3600)];
         _plane = Flat(land, 0, Color.White);
@@ -357,10 +353,16 @@ public sealed class CityRenderer : IDisposable
 
         Draw("City", See(_solids, frustum, eye), Matrix.Identity);
         _scenery.DrawFar(eye, box => frustum.Intersects(box), meshes => Draw("City", meshes, Matrix.Identity));
-        foreach (var world in _train.Where(world => frustum.Intersects(new BoundingSphere(world.Translation, 10))))
+        foreach (var (image, meshes) in _trainCar)
         {
-            Draw("City", _trainCar, world);
+            _effect.Parameters["ColorMap"].SetValue(image);
+            foreach (var world in _train.Where(world => frustum.Intersects(new BoundingSphere(world.Translation, 10))))
+            {
+                Draw("Prop", meshes, world);
+            }
         }
+
+        SetWall(WallMaterial.Metal);
 
         if (frustum.Intersects(new BoundingSphere(NavyPier.Axle, 32)))
         {
@@ -370,6 +372,15 @@ public sealed class CityRenderer : IDisposable
                 Draw("City", _cabin, cabin);
             }
         }
+    }
+
+    private List<(Texture2D Image, List<Mesh> Meshes)> LoadProps(PropBuilder props, string name)
+    {
+        return [.. props.Groups.Select((group, i) =>
+        {
+            var image = group.Image is null ? _images["white"] : _images[$"{name} {i}"] = Images.Load(_device, group.Image);
+            return (image, group.Mesh.Build(_device));
+        })];
     }
 
     /// <summary>
@@ -492,7 +503,7 @@ public sealed class CityRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (var mesh in new[] { _solids, _fences, _glass, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _pools, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
+        foreach (var mesh in new[] { _solids, _fences, _glass, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _wheel, _cabin, _plane, _water, _pools, _holes, _sky }.Concat(_walls.Values).Concat(_props.Concat(_trainCar).Select(prop => prop.Meshes)).SelectMany(list => list))
         {
             mesh.Dispose();
         }
@@ -653,7 +664,7 @@ public sealed class CityRenderer : IDisposable
         Draw("Depth", _solids.Concat(_pools).Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         foreach (var world in _train.Where(world => frustum.Intersects(new BoundingSphere(world.Translation, 10))))
         {
-            Draw("Depth", _trainCar, world);
+            Draw("Depth", _trainCar.SelectMany(part => part.Meshes), world);
         }
 
         foreach (var (car, pose) in cars.Where(car => frustum.Intersects(GetBounds(car.Pose))))

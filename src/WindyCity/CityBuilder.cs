@@ -105,6 +105,7 @@ public sealed class CityBuilder
         if (assets is not null)
         {
             AddParkedCars(Path.Combine(assets, "Car"));
+            LandmarkModels.Build(Props, Obstacles, Path.Combine(assets, "Landmarks"));
         }
 
         AddStart(_circuit.GetCenter(0), _circuit.GetForward(0), _circuit.GetHalfWidth(0));
@@ -252,36 +253,6 @@ public sealed class CityBuilder
     public MeshBuilder Decks { get; } = new(100_000);
 
     /// <summary>
-    /// Makes one car of the elevated train, which looks to -Z and stands on the height zero.
-    /// </summary>
-    public static MeshBuilder CreateTrainCar()
-    {
-        var builder = new MeshBuilder(100_000);
-        var silver = new Color(158, 161, 164);
-        var windows = new Vector4(1.82f, 2.5f, 0.74f, 0.4f);
-        const float side = 1.42f;
-        const float end = 7.2f;
-        foreach (var x in new[] { -side, side })
-        {
-            var normal = new Vector3(MathF.Sign(x), 0, 0);
-            // goes along the wall in the direction that the shader expects
-            var from = -end * MathF.Sign(x);
-            builder.Quad(new(x, 0.9f, from), new(x, 0.9f, -from), new(x, 3.4f, -from), new(x, 3.4f, from), normal, silver * 1f, windows, new(0, 0), new(14.56f, 2.5f));
-            builder.Quad(new(x, 0.45f, -end), new(x, 0.45f, end), new(x, 0.9f, end), new(x, 0.9f, -end), normal, silver, Plain(0.35f, 0.7f));
-        }
-
-        foreach (var z in new[] { -end, end })
-        {
-            builder.Quad(new(-side, 0.45f, z), new(side, 0.45f, z), new(side, 3.4f, z), new(-side, 3.4f, z), new(0, 0, MathF.Sign(z)), new Color(60, 70, 88), Plain(0.3f, 0.4f));
-        }
-
-        builder.Quad(new(-side, 3.4f, -end), new(side, 3.4f, -end), new(side, 3.4f, end), new(-side, 3.4f, end), Vector3.Up, new Color(120, 122, 124), Plain(0.5f, 0.5f));
-        builder.Beam(new(0, 3.65f, -4), new(0, 3.65f, 4), 1.7f, 0.3f, new Color(96, 98, 100), Plain());
-        builder.Beam(new(0, 0.5f, -5.6f), new(0, 0.5f, 5.6f), 2.2f, 0.45f, new Color(34, 34, 36), Plain());
-        return builder;
-    }
-
-    /// <summary>
     /// Finds the place on a street that a house looks to, or null when it stands in a yard.
     /// </summary>
     private static Vector2? FindRoad(Vector2[] outline, Street[] streets)
@@ -307,15 +278,16 @@ public sealed class CityBuilder
 
     private void AddBuildings(BuildingKit? kit)
     {
-        var models = new List<Building>();
+        var models = kit is null ? [] : _map.Buildings.Where(LandmarkModels.Has).ToList();
         // starts with the houses beside the road, where a model is worth it
-        foreach (var building in kit is null ? [] : _map.Buildings.Where(building => building.Base == 0 && !Facades.IsFamous(building)))
+        foreach (var building in kit is null ? [] : _map.Buildings.Where(building => building.Base == 0 && !Facades.IsFamous(building) && !models.Contains(building)))
         {
             var center = building.Outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / building.Outline.Length;
             var near = Enumerable.Range(0, _circuit.Count).MinBy(i => Vector2.DistanceSquared(_circuit.GetCenter(i), center));
             if (building.Outline.Min(point => Vector2.Distance(point, _circuit.GetCenter(near))) < 34 && kit!.TryPlace(Props, building, _circuit.GetCenter(near)))
             {
                 models.Add(building);
+                CloseSides(kit, building);
             }
         }
 
@@ -329,6 +301,7 @@ public sealed class CityBuilder
             if (road is { } place && BuildingKit.FindBox(building.Outline) is { } box && !GetCorners(box).Any(corner => IsOnRoad(corner, 1)) && kit!.TryPlace(Props, building, place))
             {
                 models.Add(building);
+                CloseSides(kit, building);
             }
         }
 
@@ -424,6 +397,23 @@ public sealed class CityBuilder
                 return [];
             default:
                 return null;
+        }
+    }
+
+    /// <summary>
+    /// Puts a wall with windows where a model has none, because the player drives around the houses.
+    /// </summary>
+    private void CloseSides(BuildingKit kit, Building building)
+    {
+        var facade = Facades.Choose(building with { Material = null, Color = null }, new Random((int)building.Outline[0].X));
+        foreach (var (from, to) in kit.LastOpenings)
+        {
+            var length = Vector2.Distance(from, to);
+            var way = (to - from) / length;
+            var bays = MathF.Max(1, MathF.Round(length / facade.Bay));
+            Walls[facade.Material].Quad(
+                At(from), At(to), At(to, building.Height - 0.4f), At(from, building.Height - 0.4f), At(new Vector2(way.Y, -way.X)), new Color(facade.Wall, 60),
+                new Vector4(facade.Bay, facade.Floor, facade.Width, facade.Height), Vector2.Zero, new Vector2(bays * facade.Bay, building.Height - 0.4f));
         }
     }
 
@@ -549,9 +539,10 @@ public sealed class CityBuilder
 
         var walls = Walls[facade.Material];
         var parapet = height - start > 8 ? 1.2f : 0.2f;
+        // gives no shops to a museum, whose floors are high
         // hides the shops in the number of the building, which also chooses the windows with light
         var number = random.NextSingle();
-        var hasShops = start == 0 && (height > 9 || (height is > 4.4f and < 5.2f)) && MathF.Abs(area) > 120;
+        var hasShops = start == 0 && (height > 9 || (height is > 4.4f and < 5.2f)) && MathF.Abs(area) > 120 && facade.Floor < 6.5f;
         // fits whole floors into a low house, because half a window under the roof shows at once
         var floor = start == 0 && height < 30 ? (height - parapet) / MathF.Max(1, MathF.Round((height - parapet) / facade.Floor)) : facade.Floor;
         var wall = facade.Wall * 1f;

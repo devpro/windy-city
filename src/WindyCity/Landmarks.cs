@@ -34,50 +34,115 @@ public static class Landmarks
     public static void Build(CityBuilder city)
     {
         var solids = city.Solids;
-        foreach (var south in new[] { -80f, -44 })
-        {
-            AddLion(solids, new Vector2(238.5f, south));
-            city.Obstacles.AddRing([new(236.2f, south - 1.4f), new(240.8f, south - 1.4f), new(240.8f, south + 1.4f), new(236.2f, south + 1.4f)]);
-        }
-
+        AddMuseumFront(city);
         AddTheatreFront(solids);
         AddTheatreSign(solids);
         AddRouteSign(city, new Vector2(203, -36));
-        AddFlamingo(city, new Vector2(-222, 8));
         AddPicasso(city, new Vector2(-265, -515));
         AddFountainFaces(solids);
         AddPavilion(city);
         AddCeres(solids, new Vector3(-436.5f, 184, 151.5f));
-        AddOwls(solids);
         AddGoldenTop(solids, new Vector3(164.5f, 138.9f, -847));
         AddClock(solids, new Vector2(-58.5f, -482));
         AddClock(solids, new Vector2(-58.5f, -600));
     }
 
     /// <summary>
-    /// Makes a lion of bronze that looks to the road in the west, on its base of stone.
+    /// Builds the entrance of the Art Institute between its lions: wide stairs, three arches, and a gable on columns.
     /// </summary>
-    private static void AddLion(MeshBuilder solids, Vector2 place)
+    private static void AddMuseumFront(CityBuilder city)
     {
-        const float ground = 2.2f;
-        var metal = Plain(0.5f, 0.45f);
-        solids.Beam(new(place.X - 2.3f, ground, place.Y), new(place.X + 2.3f, ground, place.Y), 2.6f, ground, s_stone, Plain());
-        solids.Beam(new(place.X - 2.45f, 0.5f, place.Y), new(place.X + 2.45f, 0.5f, place.Y), 2.9f, 0.5f, s_stone, Plain());
-        // makes the round parts from several slices, because one box alone looks like a toy
-        AddBody(solids, new(place.X + 0.15f, ground + 1.45f, place.Y), new(1.5f, 0.52f, 0.46f), s_bronze, metal);
-        AddBody(solids, new(place.X - 0.9f, ground + 1.75f, place.Y), new(0.72f, 0.85f, 0.66f), new Color(62, 90, 80), metal);
-        AddBody(solids, new(place.X - 1.35f, ground + 2.15f, place.Y), new(0.55f, 0.5f, 0.42f), s_bronze, metal);
-        AddBody(solids, new(place.X - 1.8f, ground + 2.02f, place.Y), new(0.3f, 0.24f, 0.24f), s_bronze, metal);
-        AddBody(solids, new(place.X + 1.3f, ground + 1.35f, place.Y), new(0.5f, 0.6f, 0.44f), s_bronze, metal);
-        foreach (var side in new[] { -0.32f, 0.32f })
+        const float wall = 244;
+        const float middle = -62;
+        const float floor = 1.95f;
+        var stone = new Color(190, 182, 162);
+        var style = Plain(0.8f, 0, 0.012f);
+        var solids = city.Solids;
+        for (var i = 0; i < 13; i++)
         {
-            solids.Beam(new(place.X - 0.95f, ground, place.Y + side), new(place.X - 0.95f, ground + 1.4f, place.Y + side), 0.3f, 0.3f, s_bronze, metal);
-            solids.Beam(new(place.X - 1.35f, ground + 0.2f, place.Y + side), new(place.X - 0.85f, ground + 0.2f, place.Y + side), 0.32f, 0.2f, s_bronze, metal);
-            solids.Beam(new(place.X + 1.35f, ground, place.Y + side), new(place.X + 1.35f, ground + 1.2f, place.Y + side), 0.32f, 0.36f, s_bronze, metal);
-            solids.Beam(new(place.X + 1, ground + 0.2f, place.Y + side), new(place.X + 1.5f, ground + 0.2f, place.Y + side), 0.32f, 0.2f, s_bronze, metal);
+            var (front, height) = (wall - 7.4f + (i * 0.36f), (i + 1) * 0.15f);
+            solids.Quad(new(front, height - 0.15f, middle - 11), new(front, height - 0.15f, middle + 11), new(front, height, middle + 11), new(front, height, middle - 11), Vector3.Left, stone * 0.92f, Plain());
+            solids.Quad(new(front, height, middle - 11), new(front, height, middle + 11), new(i == 12 ? wall : front + 0.36f, height, middle + 11), new(i == 12 ? wall : front + 0.36f, height, middle - 11), Vector3.Up, stone, Plain());
         }
 
-        AddTube(solids, [new(place.X + 1.7f, ground + 1.6f, place.Y), new(place.X + 2.05f, ground + 1.1f, place.Y), new(place.X + 2.1f, ground + 0.5f, place.Y)], 0.13f, s_bronze, metal);
+        foreach (var side in new[] { -1, 1 })
+        {
+            solids.Beam(new(wall - 7.4f, 2.4f, middle + (side * 11.6f)), new(wall, 2.4f, middle + (side * 11.6f)), 1.2f, 2.4f, stone, Plain());
+        }
+
+        // stops a car at the first step, and at each part behind it
+        foreach (var (front, half1) in new[] { (7.4f, 12.2f), (7.4f, 11), (5.6f, 11) })
+        {
+            city.Obstacles.AddRing([new(wall - front, middle - half1), new(wall, middle - half1), new(wall, middle + half1), new(wall - front, middle + half1)]);
+        }
+
+        // stands before the wall as one block, in which the arches are cut
+        const float front1 = wall - 1.6f;
+        const float half = 2.1f;
+        const float spring = 7.2f;
+        const float top = 11;
+        float[] arches = [middle - 6.4f, middle, middle + 6.4f];
+        foreach (var arch in arches)
+        {
+            const int parts = 12;
+            for (var i = 0; i < parts; i++)
+            {
+                var (a, b) = (GetArch(arch, i), GetArch(arch, i + 1));
+                solids.Quad(a, b, new(front1, top, b.Z), new(front1, top, a.Z), Vector3.Left, stone, style);
+                solids.Quad(a, b, b + new Vector3(1.4f, 0, 0), a + new Vector3(1.4f, 0, 0), Vector3.Down, stone, style);
+            }
+
+            foreach (var side in new[] { -1, 1 })
+            {
+                var edge = arch + (side * half);
+                solids.Quad(new(front1, floor, edge), new(front1 + 1.4f, floor, edge), new(front1 + 1.4f, spring, edge), new(front1, spring, edge), new(0, 0, -side), stone, style);
+            }
+
+            // shows warm light behind the doors
+            solids.Quad(new(wall - 0.2f, floor, arch - half), new(wall - 0.2f, floor, arch + half), new(wall - 0.2f, spring + half, arch + half), new(wall - 0.2f, spring + half, arch - half), Vector3.Left, new Color(92, 74, 50), Plain(0.15f, 0, 0.12f));
+            foreach (var bar in new[] { -1.05f, 0, 1.05f })
+            {
+                solids.Beam(new(wall - 0.26f, floor, arch + bar), new(wall - 0.26f, spring + 1.8f, arch + bar), 0.1f, 0.14f, new Color(48, 40, 32), Plain(0.4f, 0.4f));
+            }
+
+            solids.Beam(new(wall - 0.26f, 5.1f, arch - half), new(wall - 0.26f, 5.1f, arch + half), 0.1f, 0.3f, new Color(48, 40, 32), Plain(0.4f, 0.4f));
+        }
+
+        float[] piers = [middle - 11, arches[0] - half, arches[0] + half, arches[1] - half, arches[1] + half, arches[2] - half, arches[2] + half, middle + 11];
+        for (var i = 0; i < piers.Length; i += 2)
+        {
+            solids.Quad(new(front1, floor, piers[i]), new(front1, floor, piers[i + 1]), new(front1, top, piers[i + 1]), new(front1, top, piers[i]), Vector3.Left, stone, style);
+        }
+
+        // carries five high windows between columns, under the gable
+        solids.Beam(new(front1 - 0.1f, top + 0.8f, middle - 11.3f), new(front1 - 0.1f, top + 0.8f, middle + 11.3f), 0.9f, 0.9f, stone, style);
+        solids.Quad(new(front1 + 0.5f, top, middle - 11), new(front1 + 0.5f, top, middle + 11), new(front1 + 0.5f, 19.2f, middle + 11), new(front1 + 0.5f, 19.2f, middle - 11), Vector3.Left, stone * 0.88f, style);
+        for (var i = 0; i < 5; i++)
+        {
+            var place = middle + ((i - 2) * 3.9f);
+            solids.Quad(new(front1 + 0.44f, 12.8f, place - 1), new(front1 + 0.44f, 12.8f, place + 1), new(front1 + 0.44f, 17.4f, place + 1), new(front1 + 0.44f, 17.4f, place - 1), Vector3.Left, new Color(70, 78, 84), Plain(0.1f, 0, 0.04f));
+        }
+
+        for (var i = 0; i < 6; i++)
+        {
+            AddTube(solids, [new(front1 - 0.05f, top + 0.8f, middle + ((i - 2.5f) * 3.9f)), new(front1 - 0.05f, 18.6f, middle + ((i - 2.5f) * 3.9f))], 0.42f, stone, style);
+        }
+
+        solids.Beam(new(front1, 20.2f, middle - 11.4f), new(front1, 20.2f, middle + 11.4f), 1.4f, 1.6f, stone, style);
+        foreach (var side in new[] { -1, 1 })
+        {
+            solids.Quad(new(front1, 21, middle), new(front1, 20.1f, middle + (side * 11)), new(front1, 24.2f, middle), new(front1, 24.2f, middle), Vector3.Left, stone, style);
+            solids.Quad(new(front1, 20.1f, middle), new(front1, 20.1f, middle + (side * 11)), new(front1, 21, middle), new(front1, 21, middle), Vector3.Left, stone, style);
+            solids.Beam(new(front1 + 1.5f, 24.9f, middle), new(front1 + 1.5f, 20.7f, middle + (side * 11.8f)), 4.4f, 0.6f, stone, style);
+            // closes the block at its ends
+            solids.Quad(new(front1, 0, middle + (side * 11)), new(wall, 0, middle + (side * 11)), new(wall, 20, middle + (side * 11)), new(front1, 20, middle + (side * 11)), new(0, 0, side), stone, style);
+        }
+
+        Vector3 GetArch(float arch, int part)
+        {
+            var angle = part * MathHelper.Pi / 12;
+            return new Vector3(front1, spring + (half * MathF.Sin(angle)), arch - (half * MathF.Cos(angle)));
+        }
     }
 
     /// <summary>
@@ -197,58 +262,6 @@ public static class Landmarks
             AddText(solids, "ROUTE", Corner(0.58f, 3.78f), new Vector3(side, 0, 0), 0.04f, white, 0.1f);
             AddText(solids, "66", Corner(0.42f, 3.4f), new Vector3(side, 0, 0), 0.077f, white, 0.1f);
             AddText(solids, "BEGIN", Corner(0.46f, 2.76f), new Vector3(side, 0, 0), 0.032f, white, 0.1f);
-        }
-    }
-
-    /// <summary>
-    /// Bends the red steel of the Flamingo: one high arch, and legs that stand far from each other.
-    /// </summary>
-    private static void AddFlamingo(CityBuilder city, Vector2 place)
-    {
-        var red = new Color(196, 58, 38);
-        Vector3[][] arcs =
-        [
-            [new(-6.5f, 0, 2), new(-5.2f, 6, 1.6f), new(-2.8f, 11.6f, 0.8f), new(0.6f, 15, 0), new(3.6f, 15.6f, -0.6f), new(6, 13.6f, -1.2f), new(7.4f, 10.4f, -1.6f), new(7.8f, 7.4f, -1.8f)],
-            [new(0.6f, 15, 0), new(1.8f, 10.5f, -2.2f), new(2.2f, 5.6f, -4.2f), new(2, 0, -5.8f)],
-            [new(0.6f, 15, 0), new(2.6f, 10, 2.4f), new(4.8f, 5, 4.4f), new(6.4f, 0, 5.6f)],
-            [new(-5.2f, 6, 1.6f), new(-4, 7.4f, -1.4f), new(-4.4f, 5, -3.8f), new(-5.4f, 0, -5.2f)]
-        ];
-        foreach (var arc in arcs)
-        {
-            var points = Smooth(arc);
-            for (var i = 0; i < points.Count - 1; i++)
-            {
-                AddPlate(GetEdges(i), GetEdges(i + 1));
-            }
-
-            foreach (var foot in new[] { arc[0], arc[^1] }.Where(foot => foot.Y == 0))
-            {
-                city.Obstacles.AddPost(place + new Vector2(foot.X, foot.Z), 0.6f);
-            }
-
-            // finds both edges of the plate at a point, square to its way
-            (Vector3 Low, Vector3 High, Vector3 Side) GetEdges(int i)
-            {
-                var way = Vector3.Normalize(points[Math.Min(points.Count - 1, i + 1)] - points[Math.Max(0, i - 1)]);
-                var side = Vector3.Normalize(Vector3.Cross(arc[^1] - arc[0], Vector3.Up));
-                // is wide in the middle and thin at the ends, as cut from one plate
-                var half = Vector3.Normalize(Vector3.Cross(side, way)) * (0.3f + (0.5f * MathF.Sin(i * MathHelper.Pi / points.Count)));
-                var middle = At(place) + points[i];
-                return (middle - half, middle + half, side * 0.14f);
-            }
-        }
-
-        void AddPlate((Vector3 Low, Vector3 High, Vector3 Side) from, (Vector3 Low, Vector3 High, Vector3 Side) to)
-        {
-            var style = Plain(0.45f);
-            foreach (var side in new[] { -1, 1 })
-            {
-                var depth = from.Side * side;
-                city.Solids.Quad(from.Low + depth, from.High + depth, to.High + depth, to.Low + depth, Vector3.Normalize(depth), red, style);
-            }
-
-            city.Solids.Quad(from.High - from.Side, from.High + from.Side, to.High + to.Side, to.High - to.Side, Vector3.Normalize(from.High - from.Low), red, style);
-            city.Solids.Quad(from.Low - from.Side, from.Low + from.Side, to.Low + to.Side, to.Low - to.Side, Vector3.Normalize(from.Low - from.High), red, style);
         }
     }
 
@@ -415,42 +428,6 @@ public static class Landmarks
         foreach (var side in new[] { -1, 1 })
         {
             solids.Beam(foot + new Vector3(side * 0.9f, 6.6f, 0), foot + new Vector3(side * 1.5f, 3.6f, -0.6f), 0.4f, 0.4f, s_steel, metal);
-        }
-    }
-
-    /// <summary>
-    /// Sets the green owls and the leaves of metal on the roof of the Washington Library.
-    /// </summary>
-    private static void AddOwls(MeshBuilder solids)
-    {
-        const float roof = 39;
-        var green = new Color(84, 126, 110);
-        var metal = Plain(0.55f, 0.3f);
-        foreach (var x in new[] { -129.5f, -71.5f })
-        {
-            foreach (var z in new[] { 246f, 349 })
-            {
-                var look = MathF.Sign(x + 100);
-                solids.Beam(new(x - 2, roof + 1.6f, z), new(x + 2, roof + 1.6f, z), 4, 1.6f, green, metal);
-                AddBody(solids, new(x, roof + 4.2f, z), new(1.6f, 2.8f, 1.5f), green, metal);
-                AddBody(solids, new(x + (look * 0.3f), roof + 7.2f, z), new(1.25f, 1.15f, 1.25f), green, metal);
-                foreach (var side in new[] { -1, 1 })
-                {
-                    AddBody(solids, new(x + (look * 1.4f), roof + 7.4f, z + (side * 0.5f)), new(0.2f, 0.36f, 0.36f), new Color(196, 170, 96), Plain(0.4f, 0.4f, 0.2f));
-                    solids.Beam(new(x + (look * 0.4f), roof + 7.8f, z + (side * 0.8f)), new(x + (look * 0.4f), roof + 9.1f, z + (side * 1.1f)), 0.3f, 0.3f, green, metal);
-                    // opens the wings along the walls
-                    solids.Beam(new(x, roof + 6, z + (side * 1.3f)), new(x - (look * 0.8f), roof + 3.6f, z + (side * 3.4f)), 0.4f, 2.4f, green, metal);
-                }
-            }
-        }
-
-        for (var z = 256f; z < 342; z += 7)
-        {
-            foreach (var x in new[] { -131f, -70 })
-            {
-                solids.Beam(new(x, roof, z), new(x, roof + 2.6f, z), 0.5f, 1.4f, green, metal);
-                solids.Beam(new(x, roof + 2.6f, z - 1.1f), new(x, roof + 2.6f, z + 1.1f), 0.5f, 0.6f, green, metal);
-            }
         }
     }
 

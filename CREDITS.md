@@ -35,6 +35,10 @@ Two more sets of [Chicago](https://sketchfab.com/3d-models/chicago-buildings-950
 The [corner shops](https://sketchfab.com/3d-models/brooklyn-street-twin-buildings-low-poly-4038dd25616d420989b11c65a57fd35b) are made by [B0rn2D13](https://sketchfab.com/B0rn2D13),
 and the [brick houses](https://sketchfab.com/3d-models/low-poly-residential-buildings-302766f5645a41ed8c6b9c35c2020687) by [Arsen Ismailov](https://sketchfab.com/fdgasd7).
 
+The [Harold Washington Library](https://sketchfab.com/3d-models/harold-washington-library-center-05c0ac39b61f403ba3693a2a8c6498b7)
+and the [Kluczynski Federal Building](https://sketchfab.com/3d-models/kluczynski-federal-building-f8bfb4cd944c4a64945f8b521813b2ee), with its post office and the Flamingo,
+are made by [BoldlyBuilding](https://sketchfab.com/TitanicKyle), and the [train](https://sketchfab.com/3d-models/cta-5000-b9befda301b84487a5312ee51fdf8dae) by [Leafia dev.](https://sketchfab.com/Chano_old)
+
 What stands in the streets is made by:
 
 - [Linden tree](https://sketchfab.com/3d-models/linden-tree-c0c3aa73cc9945d2a36c01a0d8d6d4bb): [Georgeous](https://sketchfab.com/intice184)
@@ -45,9 +49,11 @@ What stands in the streets is made by:
 - [US Mailbox](https://sketchfab.com/3d-models/us-mailbox-3376b03ebf1d45ea99fbb6ff350489da): [Yaroslav Dubovikov](https://sketchfab.com/yrdoes)
 - [PBR Street Props Pack](https://sketchfab.com/3d-models/pbr-street-props-pack-game-ready-8013d8e6af4645d1a7c3d5b24054bfc8): [MadeByYeshe](https://sketchfab.com/MadeByYeshe)
 
-These nine models are changed: they have fewer triangles, smaller images and other colors, and some parts are left out.
+These models, from the corner shops on, are changed: they have fewer triangles, smaller images and other colors, and some parts are left out.
 
 All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The [lions of the Art Institute](https://sketchfab.com/3d-models/chicago-lions-art-institute-9cabcad7ba594d6b8016b31e8eb0ca92) are made by [John Helman](https://sketchfab.com/JHelman),
+under [CC-BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and are changed in the same way.
 The game gives another paint to the cars without a livery.
 
 The people are made by [Quaternius](https://quaternius.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):

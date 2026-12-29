@@ -70,6 +70,10 @@ public static class Facades
         ("Merchandise Mart", new(new(180, 170, 148), 3.4f, 4.2f, 0.46f, 0.6f, WallMaterial.Stone)),
         ("Carbide", new(new(44, 58, 50), 2.8f, 3.7f, 0.42f, 0.62f, WallMaterial.Granite)),
         ("Art Institute", new(new(176, 168, 148), 5, 7, 0.3f, 0.4f, WallMaterial.Stone)),
+        // are the parts of the Art Institute that look to Michigan Avenue, under their own names
+        ("World's Congress Auxiliary", new(new(176, 168, 148), 5, 7.4f, 0.3f, 0.4f, WallMaterial.Stone)),
+        ("Fullerton Hall", new(new(176, 168, 148), 5, 7, 0.3f, 0.4f, WallMaterial.Stone)),
+        ("Ryerson", new(new(176, 168, 148), 5, 7, 0.3f, 0.4f, WallMaterial.Stone)),
         ("Cultural Center", new(new(172, 164, 146), 4.6f, 6, 0.44f, 0.66f, WallMaterial.Stone)),
         ("Crain", new(new(200, 200, 196), 3, 3.8f, 1, 0.5f)),
         ("St. Regis", new(new(96, 130, 138), 1.5f, 3.2f, 0.92f, 0.84f)),
