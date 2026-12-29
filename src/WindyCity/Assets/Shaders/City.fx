@@ -876,7 +876,9 @@ float4 DrawWater(CityPixel input) : COLOR0
     float3 normal = normalize(float3(slope.x * 0.16 * (1 - far * 0.8), 1, slope.y * 0.16 * (1 - far * 0.8)));
     float3 eye = normalize(Eye - input.Place);
     float edge = 0.03 + 0.97 * pow(1 - saturate(dot(normal, eye)), 5);
-    float3 light = lerp(ToLinear(input.Color.rgb) * Daylight, GetSurroundings(reflect(-eye, normal), 0.12, input.Place), edge);
+    // mirrors less at night than a street does, because no lit house stands right beside open water
+    float3 mirrored = GetSurroundings(reflect(-eye, normal), 0.12, input.Place) * (1 - 0.6 * Night);
+    float3 light = lerp(ToLinear(input.Color.rgb) * Daylight, mirrored, edge);
     return float4(Emit(AddFog(light, input.Place)), 1);
 }
 

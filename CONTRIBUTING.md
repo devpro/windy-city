@@ -53,6 +53,7 @@ File                                             | Role
 `SharedWalls.cs`                                 | Leaves out the walls that two parts of a building have in common
 `NavyPier.cs`, `StreetFurniture.cs`              | Build the pier with its wheel, and the small things on the pavements and roofs
 `FamousTowers.cs`                                | Builds the famous towers whose shape the map does not know
+`Fountain.cs`                                    | Builds the Buckingham Fountain, and moves its water
 `Landmarks.cs`                                   | Builds the statues and the signs of the famous places
 `BuildingKit.cs`, `PropBuilder.cs`               | Put models on the houses of the map, and park cars
 `Scenery.cs`, `SceneryView.cs`                   | Hold and draw the trees, the lamps and the objects of the streets, near with a model and far with a simple form

@@ -77,6 +77,7 @@ public sealed class CityRenderer : IDisposable
     private readonly List<Mesh> _cabin;
     private readonly List<Mesh> _plane;
     private readonly List<Mesh> _water;
+    private readonly List<Mesh> _pools;
     private readonly List<Mesh> _holes;
     private readonly List<Mesh> _sky;
     private readonly Vector2[] _trainWay;
@@ -120,6 +121,7 @@ public sealed class CityRenderer : IDisposable
         Vector2[] land = [new(-3200, -3600), new(4200, -3600), new(4200, 3600), new(-3200, 3600)];
         _plane = Flat(land, 0, Color.White);
         _water = Flat(land, CityBuilder.WaterLevel, new Color(44, 66, 62));
+        _pools = city.Pools.Build(device);
         _holes = [.. city.Water.Select(CreateFan)];
         _sky = CreateSky();
         // follows the four sides of the Loop, on the outer track
@@ -321,6 +323,7 @@ public sealed class CityRenderer : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         Draw("Water", _water, Matrix.Identity);
+        Draw("Water", See(_pools, frustum, eye), Matrix.Identity);
         _device.RasterizerState = s_deck;
         SetGround("asphalt_02", 3.4f, new Vector3(0.62f));
         Draw("Ground", _decks, Matrix.Identity);
@@ -489,7 +492,7 @@ public sealed class CityRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (var mesh in new[] { _solids, _fences, _glass, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
+        foreach (var mesh in new[] { _solids, _fences, _glass, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _pools, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
         {
             mesh.Dispose();
         }
@@ -647,7 +650,7 @@ public sealed class CityRenderer : IDisposable
             Draw("Depth", _barriers.Concat(_barrierParts).Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         }
 
-        Draw("Depth", _solids.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+        Draw("Depth", _solids.Concat(_pools).Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         foreach (var world in _train.Where(world => frustum.Intersects(new BoundingSphere(world.Translation, 10))))
         {
             Draw("Depth", _trainCar, world);

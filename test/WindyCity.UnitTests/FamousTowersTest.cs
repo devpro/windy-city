@@ -63,6 +63,14 @@ public class FamousTowersTest
         widths[2].Should().BeApproximately(widths[0], 0.3f);
     }
 
+    [Fact]
+    public void TrumpTower_EndsWithAPoint()
+    {
+        var place = new Vector2(46.9f, -1110.7f);
+        GetWidth(place, 4, 364).Should().BeInRange(3.6f, 4.4f);
+        GetWidth(place, 4, 420).Should().BeInRange(0.01f, 0.4f);
+    }
+
     private static float GetDepth(Vector2 place, float reach, float height)
     {
         var points = s_city.Value.Walls.Values.Append(s_city.Value.Solids).SelectMany(shapes => shapes.GetOutline(height, place)).SelectMany(line => new[] { line.From, line.To })

@@ -63,7 +63,7 @@ public static class Facades
     [
         ("Willis Tower", new(new(34, 32, 32), 4.6f, 3.9f, 0.84f, 0.56f, Bands: [(117, 131), (250, 260), (345, 355), (418, 434)])),
         ("Aon Center", new(new(206, 204, 198), 3.05f, 3.9f, 0.44f, 1)),
-        ("Trump", new(new(146, 156, 166), 1.6f, 3.9f, 0.88f, 0.76f)),
+        ("Trump", new(new(146, 156, 166), 1.6f, 3.9f, 0.88f, 0.76f, Bands: [(54, 58.8f), (113, 118.8f), (193, 198.8f), (337, 343.8f)])),
         ("Marina City", new(new(176, 170, 156), 5.6f, 2.8f, 0.9f, 0.5f, WallMaterial.Concrete)),
         ("Wrigley", new(new(214, 210, 196), 3, 3.8f, 0.42f, 0.56f, WallMaterial.Stone)),
         ("Tribune Tower", new(new(172, 164, 146), 2.9f, 3.9f, 0.42f, 0.74f, WallMaterial.Stone)),

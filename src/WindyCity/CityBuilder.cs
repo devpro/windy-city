@@ -61,6 +61,7 @@ public sealed class CityBuilder
     private readonly Random _random;
     private readonly int[] _avenue;
     private readonly BoundingBox[] _waterBoxes;
+    private readonly Vector2[] _pool;
     private readonly ILookup<Point, (Vector2 Point, float Half)> _roads;
     private readonly ILookup<Point, Vector2[]> _houses;
     private readonly ILookup<Point, Vector2> _trees;
@@ -77,7 +78,8 @@ public sealed class CityBuilder
         _houses = map.Buildings.SelectMany(building => GetHouseKeys(building.Outline).Select(key => (Key: key, building.Outline))).ToLookup(house => house.Key, house => house.Outline);
         (_trees, _lamps) = (map.Trees.ToLookup(GetKey), map.Lamps.ToLookup(GetKey));
         // leaves out the fountains, which are no hole in the ground
-        Water = [.. map.Water.Where(ring => MathF.Abs(Polygon.GetArea(ring)) > 4000)];
+        _pool = Fountain.FindPool(map) ?? [];
+        Water = [.. map.Water.Where(ring => MathF.Abs(Polygon.GetArea(ring)) > 4000 && ring != _pool)];
         _waterBoxes = [.. Water.Select(ring => BoundingBox.CreateFromPoints(ring.Select(point => new Vector3(point, 0))))];
         foreach (var street in map.Streets)
         {
@@ -112,7 +114,15 @@ public sealed class CityBuilder
             AddStart(track.Start, track.Forward, track.Bends[0].HalfWidth);
         }
 
-        AddFountain();
+        if (_pool.Length > 0)
+        {
+            Fountain.Build(Solids, Pools, _pool);
+            foreach (var ring in Fountain.GetFeet().Prepend(_pool))
+            {
+                Obstacles.AddRing(ring);
+            }
+        }
+
         AddBean();
         NavyPier.Build(this);
         Landmarks.Build(this);
@@ -184,6 +194,11 @@ public sealed class CityBuilder
     public IReadOnlyList<Vector2[]> Water { get; }
 
     public MeshBuilder Solids { get; } = new();
+
+    /// <summary>
+    /// Gets the water that lies higher than the river, in the basins of the fountain.
+    /// </summary>
+    public MeshBuilder Pools { get; } = new();
 
     /// <summary>
     /// Gets the walls of each material, which are drawn with its images.
@@ -383,6 +398,14 @@ public sealed class CityBuilder
             case { Name: "Wrigley Building", Height: > 100 }:
                 FamousTowers.AddWrigleyCrown(Solids, building.Outline, building.Height);
                 return [building with { Height = FamousTowers.WrigleyCrown }];
+            case { Name: "Trump International Hotel & Tower Chicago", Height: > 370 }:
+                // makes one spire of the three thin parts that the map has
+                if (building.Height > 420)
+                {
+                    FamousTowers.AddTrumpSpire(Solids, building.Outline, 357, building.Height);
+                }
+
+                return [];
             case { Name: "Tribune Tower", Height: > 100 }:
                 FamousTowers.AddTribuneCrown(Solids, building.Outline, Facades.Choose(building, new Random(1)).Bay, building.Height);
                 return [building with { Height = FamousTowers.TribuneCrown }];
@@ -1150,7 +1173,7 @@ public sealed class CityBuilder
             .Concat(_map.Rails.SelectMany(rail => Lines.Resample(rail, 6, false)).Select(point => (point, 9f)))
             .Concat(_map.Trees.Select(tree => (tree, 2f)))
             .Concat(Tour.Chicago.Select(sight => (sight.Place, sight.Radius)));
-        var taken = _map.Buildings.Select(building => building.Outline).Concat(_map.Parks).Concat(_map.Lots).Concat(Water);
+        var taken = _map.Buildings.Select(building => building.Outline).Concat(_map.Parks).Concat(_map.Lots).Concat(Water).Append(_pool);
         foreach (var (low, high) in EmptyLots.Find(Border.Low, Border.High, taken, roads, new(24, row), new(66, 3 * row)))
         {
             var middle = (low + high) / 2;
@@ -1382,36 +1405,6 @@ public sealed class CityBuilder
                 var a = center + (right * x) + (forward * row);
                 Solids.Quad(At(a, 0.015f), At(a + right, 0.015f), At(a + right + forward, 0.015f), At(a + forward, 0.015f), Vector3.Up, color, Plain(0.8f));
             }
-        }
-    }
-
-    /// <summary>
-    /// Builds the three basins of the Buckingham Fountain, which stands beside Columbus Drive.
-    /// </summary>
-    private void AddFountain()
-    {
-        var center = new Vector2(671, 356);
-        if (_map.Water.FirstOrDefault(ring => Polygon.Contains(ring, center)) is { } basin && MathF.Abs(Polygon.GetArea(basin)) < 12_000)
-        {
-            center = new Vector2((basin.Min(point => point.X) + basin.Max(point => point.X)) / 2, (basin.Min(point => point.Y) + basin.Max(point => point.Y)) / 2);
-        }
-
-        var marble = new Color(178, 156, 142);
-        foreach (var (radius, low, high) in new[] { (42f, 0f, 1f), (15.5f, 1f, 4f), (9f, 4f, 6.2f), (4.5f, 6.2f, 8f) })
-        {
-            Vector2[] ring = [.. Enumerable.Range(0, 40).Select(i => center + (Car.GetForward(i * MathHelper.TwoPi / 40) * radius))];
-            if (low == 0)
-            {
-                Obstacles.AddRing(ring);
-            }
-
-            for (var i = 0; i < ring.Length; i++)
-            {
-                var (a, b) = (ring[i], ring[(i + 1) % ring.Length]);
-                Solids.Quad(At(a, low), At(b, low), At(b, high), At(a, high), At(Vector2.Normalize(a - center)), marble, Plain(0.6f));
-            }
-
-            Solids.Flat(ring, high - 0.15f, new Color(70, 104, 112), Plain(0.1f));
         }
     }
 
@@ -1875,7 +1868,8 @@ public sealed class CityBuilder
     private bool IsFree(Vector2 place, float room)
     {
         return !_houses[GetHouseKey(place)].Any(outline => Polygon.Contains(outline, place)) && _circuit.GetExcess(place) > room
-            && !Water.Index().Any(ring => _waterBoxes[ring.Index].Contains(new Vector3(place, 0)) == ContainmentType.Contains && Polygon.Contains(ring.Item, place));
+            && !Water.Index().Any(ring => _waterBoxes[ring.Index].Contains(new Vector3(place, 0)) == ContainmentType.Contains && Polygon.Contains(ring.Item, place))
+            && !Polygon.Contains(_pool, place);
     }
 
     private static Point GetHouseKey(Vector2 place)

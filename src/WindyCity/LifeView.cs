@@ -117,6 +117,7 @@ public sealed class LifeView(GraphicsDevice device, string assets) : IDisposable
 
         DrawBirds(shapes, weather, eye, time);
         DrawSteam(shapes, life, weather, eye, time);
+        DrawFountain(shapes, weather, eye, frustum, time);
 
         void Shade(Vector2 middle, Vector2 forward, float half, float width, float height)
         {
@@ -227,6 +228,31 @@ public sealed class LifeView(GraphicsDevice device, string assets) : IDisposable
                 var size = 0.28f + (age * 1.15f);
                 var strength = 0.34f * MathF.Min(1, age * 6) * (1 - age) * MathHelper.Clamp((Vector3.Distance(middle, eye) - 3) / 5, 0, 1);
                 shapes.Disc(middle, right * size, Vector3.Up * size, new Color(new Vector3(0.74f, 0.76f, 0.78f) * light) * strength, Color.Transparent);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lets the water of the Buckingham Fountain fly, with colored lamps under it at night. It stands still in winter, as the real one does.
+    /// </summary>
+    private static void DrawFountain(Shapes shapes, Weather weather, Vector3 eye, BoundingFrustum frustum, float time)
+    {
+        var middle = MeshBuilder.At(Fountain.Center, 20);
+        if (weather.Sky == Sky.Snow || Vector3.Distance(middle, eye) > 700 || !frustum.Intersects(new BoundingSphere(middle, 42)))
+        {
+            return;
+        }
+
+        var lamp = new Vector3(0.75f + (0.25f * MathF.Sin(time * 0.3f)), 0.72f, 0.8f + (0.2f * MathF.Cos(time * 0.23f)));
+        var light = Vector3.Lerp(lamp * 0.8f, new Vector3(0.86f, 0.89f, 0.92f), weather.Daylight);
+        foreach (var splash in Fountain.GetSplashes(time).OrderByDescending(splash => Vector3.DistanceSquared(splash.Place, eye)))
+        {
+            // draws the water longer the faster it flies
+            var way = Vector3.Normalize(splash.Speed + new Vector3(0, 0.01f, 0));
+            var across = Vector3.Cross(way, eye - splash.Place);
+            if (across.LengthSquared() > 0.01f)
+            {
+                shapes.Disc(splash.Place, Vector3.Normalize(across) * splash.Size, way * (splash.Size + (splash.Speed.Length() * 0.09f)), new Color(light) * (splash.Strength * MathHelper.Lerp(0.5f, 0.85f, weather.Daylight)), Color.Transparent);
             }
         }
     }

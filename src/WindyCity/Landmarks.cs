@@ -40,6 +40,7 @@ public static class Landmarks
             city.Obstacles.AddRing([new(236.2f, south - 1.4f), new(240.8f, south - 1.4f), new(240.8f, south + 1.4f), new(236.2f, south + 1.4f)]);
         }
 
+        AddTheatreFront(solids);
         AddTheatreSign(solids);
         AddRouteSign(city, new Vector2(203, -36));
         AddFlamingo(city, new Vector2(-222, 8));
@@ -77,6 +78,69 @@ public static class Landmarks
         }
 
         AddTube(solids, [new(place.X + 1.7f, ground + 1.6f, place.Y), new(place.X + 2.05f, ground + 1.1f, place.Y), new(place.X + 2.1f, ground + 0.5f, place.Y)], 0.13f, s_bronze, metal);
+    }
+
+    /// <summary>
+    /// Gives the Chicago Theatre its front of white tiles, with a window under a great arch, as high as three floors.
+    /// </summary>
+    private static void AddTheatreFront(MeshBuilder solids)
+    {
+        const float wall = -59.72f;
+        const float middle = -697.6f;
+        const float radius = 5.2f;
+        const float spring = 14.6f;
+        var tile = new Color(206, 196, 172);
+        // is lit from below at night
+        var lit = Plain(0.55f, 0, 0.02f);
+        solids.Quad(new(wall, 6.8f, middle - 8.9f), new(wall, 6.8f, middle + 8.9f), new(wall, 23, middle + 8.9f), new(wall, 23, middle - 8.9f), Vector3.Left, tile, lit);
+        var glass = new Color(74, 62, 48);
+        solids.Quad(new(wall - 0.1f, 8.2f, middle - radius), new(wall - 0.1f, 8.2f, middle + radius), new(wall - 0.1f, spring, middle + radius), new(wall - 0.1f, spring, middle - radius), Vector3.Left, glass, Plain(0.12f, 0, 0.06f));
+        const int parts = 14;
+        for (var i = 0; i < parts; i++)
+        {
+            solids.Quad(new(wall - 0.1f, spring, middle), Get(radius, i, 0.1f), Get(radius, i + 1, 0.1f), Get(radius, i + 1, 0.1f), Vector3.Left, glass, Plain(0.12f, 0, 0.06f));
+            solids.Quad(Get(radius, i, 0.5f), Get(radius, i + 1, 0.5f), Get(radius + 0.9f, i + 1, 0.5f), Get(radius + 0.9f, i, 0.5f), Vector3.Left, tile, lit);
+            // gives the arch its thickness
+            solids.Quad(Get(radius, i, 0.1f), Get(radius, i + 1, 0.1f), Get(radius, i + 1, 0.5f), Get(radius, i, 0.5f), Vector3.Down, tile, lit);
+            solids.Quad(Get(radius + 0.9f, i, 0), Get(radius + 0.9f, i + 1, 0), Get(radius + 0.9f, i + 1, 0.5f), Get(radius + 0.9f, i, 0.5f), Vector3.Up, tile, lit);
+            // rounds the top of the house in the same way
+            solids.Quad(new(wall - 0.3f, 23.8f, middle), GetTop(i), GetTop(i + 1), GetTop(i + 1), Vector3.Left, tile, lit);
+        }
+
+        foreach (var side in new[] { -1, 1 })
+        {
+            solids.Beam(new(wall - 0.25f, 8.2f, middle + (side * (radius + 0.45f))), new(wall - 0.25f, spring, middle + (side * (radius + 0.45f))), 0.5f, 0.9f, tile, lit);
+            foreach (var place in new[] { 6.9f, 8.3f })
+            {
+                solids.Beam(new(wall - 0.35f, 7.4f, middle + (side * place)), new(wall - 0.35f, 20.6f, middle + (side * place)), 0.7f, 0.7f, tile, lit);
+            }
+        }
+
+        // divides the window with thin bars
+        foreach (var bar in new[] { -3.4f, -1.7f, 0, 1.7f, 3.4f })
+        {
+            solids.Beam(new(wall - 0.16f, 8.2f, middle + bar), new(wall - 0.16f, spring + MathF.Sqrt((radius * radius) - (bar * bar)), middle + bar), 0.12f, 0.16f, tile, lit);
+        }
+
+        foreach (var height in new[] { 11.4f, spring })
+        {
+            solids.Beam(new(wall - 0.16f, height, middle - radius), new(wall - 0.16f, height, middle + radius), 0.12f, 0.2f, tile, lit);
+        }
+
+        solids.Beam(new(wall - 0.5f, 21.6f, middle - 9), new(wall - 0.5f, 21.6f, middle + 9), 1.1f, 0.9f, tile, lit);
+        solids.Beam(new(wall - 0.5f, 8.2f, middle - 9), new(wall - 0.5f, 8.2f, middle + 9), 1, 0.7f, tile, lit);
+
+        Vector3 Get(float size, int part, float before)
+        {
+            var angle = part * MathHelper.Pi / parts;
+            return new Vector3(wall - before, spring + (size * MathF.Sin(angle)), middle - (size * MathF.Cos(angle)));
+        }
+
+        Vector3 GetTop(int part)
+        {
+            var angle = part * MathHelper.Pi / parts;
+            return new Vector3(wall - 0.3f, 23.8f + (3.4f * MathF.Sin(angle)), middle - (6.4f * MathF.Cos(angle)));
+        }
     }
 
     /// <summary>

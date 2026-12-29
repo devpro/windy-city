@@ -334,6 +334,17 @@ public static class FamousTowers
     }
 
     /// <summary>
+    /// Adds the spire of the Trump Tower, which ends in a point.
+    /// </summary>
+    public static void AddTrumpSpire(MeshBuilder solids, Vector2[] outline, float roof, float top)
+    {
+        var center = GetMiddle(outline);
+        var steel = new Color(176, 182, 188);
+        AddDrum(solids, GetCircle(center, 3.6f, 12), roof - 1, roof + 5, steel, Plain(0.35f, 0.6f));
+        AddCone(solids, GetCircle(center, 2.1f, 12), roof + 5, top, steel, Plain(0.35f, 0.6f, 0.03f));
+    }
+
+    /// <summary>
     /// Adds the ring of light at the top of the Aon Center.
     /// </summary>
     public static void AddAonCrown(MeshBuilder solids, Vector2[] outline, float height)
