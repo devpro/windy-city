@@ -61,6 +61,7 @@ public sealed class CityRenderer : IDisposable
     private readonly Dictionary<WallMaterial, List<Mesh>> _walls;
     private readonly SceneryView _scenery;
     private readonly List<Mesh> _fences;
+    private readonly List<Mesh> _glass;
     private readonly List<Mesh> _barriers;
     private readonly List<Mesh> _barrierParts;
     private readonly List<(Texture2D Image, List<Mesh> Meshes)> _props;
@@ -102,6 +103,7 @@ public sealed class CityRenderer : IDisposable
         (_roads, _track, _decks) = (city.Roads.Build(device), city.Track.Build(device), city.Decks.Build(device));
         (_kerbs, _kerbTops) = (city.Kerbs.Build(device), city.KerbTops.Build(device));
         _fences = city.Fences.Build(device);
+        _glass = city.Scenery.Glass.Build(device);
         (_barriers, _barrierParts) = (city.Barriers.Build(device), city.BarrierParts.Build(device));
         var white = new Texture2D(device, 1, 1);
         white.SetData([Color.White]);
@@ -250,6 +252,14 @@ public sealed class CityRenderer : IDisposable
         {
             car.Draw(_effect, pose, Weather.HasLights);
         }
+
+        // draws the glass after the people and the cars, because it keeps no depth, and they would paint over it
+        _device.BlendState = BlendState.AlphaBlend;
+        _device.DepthStencilState = DepthStencilState.DepthRead;
+        _device.RasterizerState = RasterizerState.CullNone;
+        Draw("Glass", See(_glass, frustum, eye), Matrix.Identity);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
     }
 
     /// <summary>
@@ -479,7 +489,7 @@ public sealed class CityRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (var mesh in new[] { _solids, _fences, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
+        foreach (var mesh in new[] { _solids, _fences, _glass, _barriers, _barrierParts, _grass, _lots, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
         {
             mesh.Dispose();
         }

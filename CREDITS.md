@@ -41,12 +41,11 @@ What stands in the streets is made by:
 - [Real Tree Models](https://sketchfab.com/3d-models/real-tree-models-251236ab35764ac9bed017691bac17ea): [fadiyasotodeh](https://sketchfab.com/fadiyasotodeh)
 - [Chicago IL street light 3](https://sketchfab.com/3d-models/chicago-il-street-light-3-9e7bd8d5eb144df692175d6aeb7bf879): [Streetlights & ETC](https://sketchfab.com/daffyxxcoolxx)
 - [American Traffic Light](https://sketchfab.com/3d-models/american-traffic-light-525722b75cca448ea57df110a9d5df84): [louis-muir](https://sketchfab.com/louir-muir)
-- [Bus Stop Shelter](https://sketchfab.com/3d-models/bus-stop-shelter-bca23ba2d6794c4aab20c9a3d6e01b6a): [R3indeer](https://sketchfab.com/R3indeer)
 - [Fire Hydrant](https://sketchfab.com/3d-models/fire-hydrant-low-poly-069176742f1c4b7f8f57aaa86c53f0d5): [Berk Gedik](https://sketchfab.com/berkgedik)
 - [US Mailbox](https://sketchfab.com/3d-models/us-mailbox-3376b03ebf1d45ea99fbb6ff350489da): [Yaroslav Dubovikov](https://sketchfab.com/yrdoes)
 - [PBR Street Props Pack](https://sketchfab.com/3d-models/pbr-street-props-pack-game-ready-8013d8e6af4645d1a7c3d5b24054bfc8): [MadeByYeshe](https://sketchfab.com/MadeByYeshe)
 
-These ten models are changed: they have fewer triangles, smaller images and other colors, and some parts are left out.
+These nine models are changed: they have fewer triangles, smaller images and other colors, and some parts are left out.
 
 All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The game gives another paint to the cars without a livery.

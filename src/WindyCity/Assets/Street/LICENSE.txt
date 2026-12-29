@@ -5,7 +5,6 @@ linden_tree.glb, by Georgeous: https://sketchfab.com/3d-models/linden-tree-c0c3a
 real_tree_models.glb, by fadiyasotodeh: https://sketchfab.com/3d-models/real-tree-models-251236ab35764ac9bed017691bac17ea
 chicago_il_street_light_3.glb, by Streetlights & ETC: https://sketchfab.com/3d-models/chicago-il-street-light-3-9e7bd8d5eb144df692175d6aeb7bf879
 american_traffic_light.glb, by louis-muir: https://sketchfab.com/3d-models/american-traffic-light-525722b75cca448ea57df110a9d5df84
-bus_stop_shelter.glb, by R3indeer: https://sketchfab.com/3d-models/bus-stop-shelter-bca23ba2d6794c4aab20c9a3d6e01b6a
 fire_hydrant_low_poly.glb, by Berk Gedik: https://sketchfab.com/3d-models/fire-hydrant-low-poly-069176742f1c4b7f8f57aaa86c53f0d5
 us_mailbox.glb, by Yaroslav Dubovikov: https://sketchfab.com/3d-models/us-mailbox-3376b03ebf1d45ea99fbb6ff350489da
 pbr_street_props_pack_game_ready.glb, by MadeByYeshe: https://sketchfab.com/3d-models/pbr-street-props-pack-game-ready-8013d8e6af4645d1a7c3d5b24054bfc8

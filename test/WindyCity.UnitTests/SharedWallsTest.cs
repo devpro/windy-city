@@ -58,4 +58,21 @@ public class SharedWallsTest
         var (from, to) = (Vector2.Dot(two.From - one.From, way), Vector2.Dot(two.To - one.From, way));
         return to > from && MathF.Min(length, to) - MathF.Max(0, from) > 1;
     }
+
+    [Fact]
+    public void WillisTower_CarriesTwoAntennas_ThatGetThinner()
+    {
+        var map = CityMap.Load(Path.Combine(AppContext.BaseDirectory, "Assets/City/chicago.json"));
+        var city = new CityBuilder(map, new Circuit(Track.All[0].Bends, CarSpec.All[0]), new Random(7));
+        var widths = new[] { 445f, 480, 520 }.Select(height =>
+        {
+            var lines = city.Walls.Values.Append(city.Solids).SelectMany(shapes => shapes.GetOutline(height)).ToArray();
+            var sides = lines.GroupBy(line => line.From.X < -749).ToArray();
+            sides.Should().HaveCount(2, "two antennas stand on the roof");
+            return sides.Max(side => side.Max(line => line.From.X) - side.Min(line => line.From.X));
+        }).ToArray();
+        widths.Should().BeInDescendingOrder();
+        widths[0].Should().BeInRange(3.5f, 5.5f);
+        widths[2].Should().BeLessThan(2);
+    }
 }

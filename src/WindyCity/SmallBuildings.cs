@@ -20,7 +20,7 @@ public static class SmallBuildings
     private static readonly Color[] s_paints = [new(46, 66, 56), new(58, 56, 54), new(118, 92, 68), new(150, 146, 136), new(62, 74, 84)];
 
     /// <param name="road">The place on a street that the building looks to, or null when none is near.</param>
-    public static void Add(MeshBuilder solids, Scenery scenery, Building building, Vector2? road)
+    public static void Add(MeshBuilder solids, Scenery scenery, Building building, Vector2? road, Obstacles? obstacles = null)
     {
         // goes around the same way for each outline, so that the outside is on the right
         var outline = Polygon.GetArea(building.Outline) < 0 ? [.. building.Outline.Reverse()] : building.Outline;
@@ -31,7 +31,7 @@ public static class SmallBuildings
         switch (building.Kind)
         {
             case BuildingKind.Shelter when BuildingKit.FindBox(outline) is { } box:
-                AddShelter(scenery, box, front);
+                AddShelter(solids, scenery, obstacles, box, front);
                 break;
             case BuildingKind.Vent:
                 AddVent(solids, outline);
@@ -114,14 +114,13 @@ public static class SmallBuildings
         AddSlab(solids, Grow(outline, eaves), top, height, Color.Lerp(paint, Color.Black, 0.25f));
     }
 
-    private static void AddShelter(Scenery scenery, (Vector2 Center, Vector2 Along, Vector2 Across, Vector2 Size) box, Vector2 front)
+    private static void AddShelter(MeshBuilder solids, Scenery scenery, Obstacles? obstacles, (Vector2 Center, Vector2 Along, Vector2 Across, Vector2 Size) box, Vector2 front)
     {
         var isLong = box.Size.X >= box.Size.Y;
         var (way, away) = isLong ? (box.Along, box.Across) : (box.Across, box.Along);
         away *= Vector2.Dot(away, front) > 0 ? -1 : 1;
-        // stops the cars at the outline of the map already
-        // brings the legs, which stand behind the middle of the roof, to the middle of the place
-        StreetFurniture.AddShelter(scenery, null, box.Center - (away * 0.3f), way, away, Pavement.Height);
+        // brings the middle of the roof, which stands behind the place, to the middle of the outline
+        StreetFurniture.AddShelter(solids, scenery, obstacles, box.Center - (away * 0.2f), way, away, Pavement.Height);
     }
 
     // brings air to a garage under the park, through blades between two bands of concrete

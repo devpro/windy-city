@@ -11,6 +11,7 @@ public static class StreetFurniture
     private static readonly Color s_iron = new(40, 44, 44);
     private static readonly Color s_wood = new(116, 84, 58);
     private static readonly Color[] s_flowers = [new(168, 60, 74), new(186, 142, 58), new(142, 92, 150), new(188, 186, 178)];
+    private static readonly Color s_print = new(214, 208, 192);
     private static readonly Color[] s_papers = [new(150, 46, 42), new(44, 78, 128), new(170, 140, 54)];
 
     /// <summary>
@@ -66,7 +67,7 @@ public static class StreetFurniture
                         obstacles.AddPost(place + (way * 0.6f), 0.4f);
                         break;
                     case < 0.49f when street.Width > 10 && canStand(place + (way * 2.4f), 1.4f) && canStand(place - (way * 2.4f), 1.4f):
-                        AddShelter(scenery, obstacles, place + (away * 0.5f), way, away, ground);
+                        AddShelter(solids, scenery, obstacles, place + (away * 0.5f), way, away, ground);
                         break;
                     case > 0.5f when isAvenue && canStand(place + (way * 1.6f), 1) && canStand(place - (way * 1.6f), 1):
                         AddFlowers(solids, obstacles, place, way, ground, s_flowers[color % s_flowers.Length], random.Next());
@@ -163,31 +164,77 @@ public static class StreetFurniture
         }
     }
 
-    public static void AddShelter(Scenery scenery, Obstacles? obstacles, Vector2 place, Vector2 way, Vector2 away, float ground)
+    /// <summary>
+    /// Adds a bus shelter of glass, with a bench and a lit poster at one end. It opens to the road.
+    /// </summary>
+    public static void AddShelter(MeshBuilder solids, Scenery scenery, Obstacles? obstacles, Vector2 place, Vector2 way, Vector2 away, float ground)
     {
-        const float half = 1.5f;
-        var (from, to) = (place - (way * half), place + (way * half));
-        Vector2[] posts = [from - (away * 0.2f), to - (away * 0.2f), from + (away * 0.8f), to + (away * 0.8f)];
-        // opens to the road
-        scenery.Add(ThingKind.Shelter, At(place, ground), -away, solids =>
+        const float half = 1.8f;
+        const float top = 2.4f;
+        var steel = Plain(0.4f, 0.5f);
+        // is the place of a point along the road, and behind the middle
+        Vector3 Get(float along, float behind, float height) => At(place + (way * along) + (away * behind), ground + height);
+        const float front = -0.4f;
+        const float back = 0.8f;
+        foreach (var (along, behind) in new[] { (-half, front), (half, front), (-half, back), (0, back), (half, back) })
         {
-            foreach (var post in posts)
-            {
-                solids.Beam(At(post, ground), At(post, ground + 2.3f), 0.09f, 0.09f, s_iron, Plain(0.5f, 0.3f));
-            }
+            solids.Beam(Get(along, behind, 0), Get(along, behind, top), 0.07f, 0.07f, s_iron, steel);
+        }
 
-            solids.Beam(At(from, ground + 2.6f), At(to, ground + 2.6f), 2.3f, 0.16f, new Color(128, 130, 128), Plain(0.6f));
-            // closes the side of the houses
-            solids.Beam(At(from + (away * 0.8f), ground + 2.2f), At(to + (away * 0.8f), ground + 2.2f), 0.05f, 1.7f, new Color(38, 54, 52), Plain(0.6f));
-        });
+        // frames the glass of the back and of the open end
+        foreach (var height in new[] { 0.2f, top - 0.1f })
+        {
+            solids.Beam(Get(-half, back, height), Get(half, back, height), 0.05f, 0.06f, s_iron, steel);
+            solids.Beam(Get(-half, front, height), Get(-half, back, height), 0.05f, 0.06f, s_iron, steel);
+        }
+
+        // lays a roof of glass in a frame that is wider than the posts, and leans it to the back for the rain
+        const float edge = half + 0.15f;
+        var (high, low) = (top + 0.16f, top + 0.04f);
+        solids.Beam(Get(-edge, front - 0.25f, high), Get(edge, front - 0.25f, high), 0.07f, 0.12f, s_iron, steel);
+        solids.Beam(Get(-edge, back + 0.15f, low), Get(edge, back + 0.15f, low), 0.07f, 0.12f, s_iron, steel);
+        foreach (var along in new[] { -edge, -half / 3, half / 3, edge })
+        {
+            solids.Beam(Get(along, front - 0.25f, high), Get(along, back + 0.15f, low), 0.06f, 0.08f, s_iron, steel);
+        }
+
+        var pane = new Color(150, 172, 168, 46);
+        scenery.Glass.Quad(Get(-edge, front - 0.25f, high), Get(edge, front - 0.25f, high), Get(edge, back + 0.15f, low), Get(-edge, back + 0.15f, low), Vector3.Up, new Color(128, 146, 144, 96), default);
+        // marks the glass at the height of the eyes, so that nobody walks into it
+        foreach (var (from, to, color) in new[] { (0.2f, top - 0.16f, pane), (1.36f, 1.46f, new Color(214, 220, 218, 150)) })
+        {
+            scenery.Glass.Quad(Get(-half, back, from), Get(half, back, from), Get(half, back, to), Get(-half, back, to), At(away), color, default);
+            scenery.Glass.Quad(Get(-half, front, from), Get(-half, back, from), Get(-half, back, to), Get(-half, front, to), At(-way), color, default);
+        }
+
+        solids.Beam(Get(-1.5f, 0.52f, 0.5f), Get(1.1f, 0.52f, 0.5f), 0.36f, 0.05f, s_wood, Plain(0.6f));
+        foreach (var along in new[] { -1.2f, 0.8f })
+        {
+            solids.Beam(Get(along, 0.38f, 0.45f), Get(along, 0.66f, 0.45f), 0.06f, 0.45f, s_iron, steel);
+        }
+
+        AddPoster();
         if (obstacles is not null)
         {
-            foreach (var post in posts)
-            {
-                obstacles.AddPost(post, 0.1f);
-            }
+            obstacles.AddPost(place + (way * -half) + (away * front), 0.1f);
+            obstacles.AddWall(place - (way * half) + (away * back), place + (way * half) + (away * back));
+            obstacles.AddWall(place - (way * half) + (away * front), place - (way * half) + (away * back));
+            obstacles.AddWall(place + (way * half) + (away * front), place + (way * half) + (away * back));
+        }
 
-            obstacles.AddWall(from + (away * 0.8f), to + (away * 0.8f));
+        void AddPoster()
+        {
+            solids.Beam(Get(half, front + 0.05f, 2.2f), Get(half, back - 0.05f, 2.2f), 0.16f, 2, s_iron, steel);
+            var paper = s_papers[(int)MathF.Abs(place.X + place.Y) % s_papers.Length];
+            foreach (var side in new[] { -1, 1 })
+            {
+                var at = half + (side * 0.085f);
+                foreach (var (from, to, color) in new[] { (0.4f, 0.9f, paper), (0.9f, 0.98f, s_print), (0.98f, 1.75f, Color.Lerp(paper, s_print, 0.75f)), (1.75f, 2.08f, paper) })
+                {
+                    // is lit from behind
+                    solids.Quad(Get(at, front + 0.13f, from), Get(at, back - 0.13f, from), Get(at, back - 0.13f, to), Get(at, front + 0.13f, to), At(way * side), color, Plain(0.3f, 0, 0.12f));
+                }
+            }
         }
     }
 

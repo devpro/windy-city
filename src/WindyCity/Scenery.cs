@@ -16,7 +16,6 @@ public enum ThingKind
     Mailbox,
     Bin,
     Bench,
-    Shelter,
     Dumpster
 }
 
@@ -53,6 +52,11 @@ public sealed class Scenery(string? assets)
     /// Gets the simple forms of the trees, two crossed pictures of each.
     /// </summary>
     public MeshBuilder FarTrees { get; } = new(Square);
+
+    /// <summary>
+    /// Gets the panes of clear glass, which are drawn after all that is seen through them.
+    /// </summary>
+    public MeshBuilder Glass { get; } = new();
 
     /// <summary>
     /// Gets the image of the far trees.

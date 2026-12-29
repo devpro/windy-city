@@ -322,6 +322,12 @@ public sealed class CityBuilder
         var drawn = new List<Building>();
         foreach (var building in _map.Buildings)
         {
+            if (building is { Name: "Willis Tower", Height: > 500 })
+            {
+                AddAntenna(building.Outline, building.Height);
+                continue;
+            }
+
             // leaves out the houses that have a model, the parts that the map draws inside them, and the canopies that hang on them
             var middle = building.Outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / building.Outline.Length;
             if (building.Base > 0 && building.Height - building.Base < 1.5f)
@@ -438,7 +444,8 @@ public sealed class CityBuilder
             Obstacles.AddRing([.. building.Outline.Select(point => Vector2.Lerp(middle, point, SmallBuildings.Pedestal))]);
         }
 
-        SmallBuildings.Add(Solids, Scenery, building, FindRoad(building.Outline, streets));
+        // gives the obstacles too, because a shelter may be longer than its outline on the map
+        SmallBuildings.Add(Solids, Scenery, building, FindRoad(building.Outline, streets), Obstacles);
     }
 
     /// <summary>
@@ -507,11 +514,11 @@ public sealed class CityBuilder
             var bays = MathF.Round(length / facade.Bay);
             var style = bays < 1 ? Plain() : new Vector4(facade.Bay, floor, facade.Width, facade.Height);
             var stretch = bays < 1 ? 1 : bays * facade.Bay / length;
-            foreach (var piece in GetPieces(a, b, start, height - parapet))
+            foreach (var (piece, isBand) in GetPieces(a, b, start, height - parapet).SelectMany(facade.Cut))
             {
                 var (from, to) = (a + (way * piece.From), a + (way * piece.To));
                 walls.Quad(
-                    At(from, piece.Low), At(to, piece.Low), At(to, piece.High), At(from, piece.High), normal, wall, style,
+                    At(from, piece.Low), At(to, piece.Low), At(to, piece.High), At(from, piece.High), normal, isBand ? facade.Wall * 0.6f : wall, isBand ? Plain(0.6f, 0.3f) : style,
                     new Vector2(piece.From * stretch, piece.Low), new Vector2(piece.To * stretch, piece.High));
             }
 
@@ -602,6 +609,31 @@ public sealed class CityBuilder
         {
             var way = to - from;
             return way == Vector2.Zero ? Vector2.Zero : Vector2.Normalize(new Vector2(way.Y, -way.X));
+        }
+    }
+
+    /// <summary>
+    /// Adds an antenna of the Willis Tower, which gets thinner in steps. The map knows its widest part only.
+    /// </summary>
+    private void AddAntenna(Vector2[] outline, float top)
+    {
+        const float roof = 440;
+        var center = outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / outline.Length;
+        (float Part, float Width)[] steps = [(0.32f, 1), (0.64f, 0.66f), (0.94f, 0.36f), (1, 0.12f)];
+        var low = roof;
+        foreach (var (part, width) in steps)
+        {
+            var high = MathHelper.Lerp(roof, top, part);
+            Vector2[] ring = [.. outline.Select(point => center + ((point - center) * width))];
+            for (var i = 0; i < ring.Length; i++)
+            {
+                var (a, b) = (ring[i], ring[(i + 1) % ring.Length]);
+                // glows a little, because lamps on the roof light the antennas at night
+                Solids.Quad(At(a, low), At(b, low), At(b, high), At(a, high), Vector3.Normalize(At(((a + b) / 2) - center)), s_white, Plain(0.6f, 0, 0.03f));
+            }
+
+            Solids.Flat(ring, high, s_white, Plain());
+            low = high;
         }
     }
 

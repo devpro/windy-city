@@ -24,7 +24,35 @@ public enum WallMaterial
 /// <param name="Width">The part of a bay that is glass.</param>
 /// <param name="Height">The part of a floor that is glass.</param>
 /// <param name="Material">What the wall is made of.</param>
-public sealed record Facade(Color Wall, float Bay, float Floor, float Width, float Height, WallMaterial Material = WallMaterial.Metal);
+/// <param name="Bands">The heights between which the wall has no window, from the lowest, because machines stand behind it.</param>
+public sealed record Facade(
+    Color Wall, float Bay, float Floor, float Width, float Height, WallMaterial Material = WallMaterial.Metal, IReadOnlyList<(float Low, float High)>? Bands = null)
+{
+    /// <summary>
+    /// Cuts a wall at the bands.
+    /// </summary>
+    public IEnumerable<(WallPiece Piece, bool IsBand)> Cut(WallPiece piece)
+    {
+        var low = piece.Low;
+        foreach (var band in (Bands ?? []).Where(band => band.High > piece.Low && band.Low < piece.High))
+        {
+            if (band.Low > low)
+            {
+                yield return (piece with { Low = low, High = band.Low }, false);
+                low = band.Low;
+            }
+
+            var high = MathF.Min(band.High, piece.High);
+            yield return (piece with { Low = low, High = high }, true);
+            low = high;
+        }
+
+        if (low < piece.High)
+        {
+            yield return (piece with { Low = low }, false);
+        }
+    }
+}
 
 /// <summary>
 /// Chooses how each building looks. The famous ones have their own look, and the map or its number decides for the others.
@@ -33,7 +61,7 @@ public static class Facades
 {
     private static readonly (string Name, Facade Facade)[] s_famous =
     [
-        ("Willis Tower", new(new(40, 37, 36), 4.6f, 3.9f, 0.84f, 0.6f)),
+        ("Willis Tower", new(new(34, 32, 32), 4.6f, 3.9f, 0.84f, 0.56f, Bands: [(117, 131), (250, 260), (345, 355), (418, 434)])),
         ("Aon Center", new(new(206, 204, 198), 3.05f, 3.9f, 0.44f, 1)),
         ("Trump", new(new(146, 156, 166), 1.6f, 3.9f, 0.88f, 0.76f)),
         ("Marina City", new(new(176, 170, 156), 5.6f, 2.8f, 0.9f, 0.5f, WallMaterial.Concrete)),

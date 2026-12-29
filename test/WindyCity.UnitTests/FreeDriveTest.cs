@@ -58,7 +58,7 @@ public class FreeDriveTest
         var city = new CityBuilder(CityMap.Load(Path.Combine(assets, "City/chicago.json")), new Circuit(Track.All[0].Bends, CarSpec.All[0]), new Random(7), assets);
         var (low, high) = (CityBuilder.Border.Low + Vector2.One, CityBuilder.Border.High - Vector2.One);
         // looks at the height of the hood
-        var open = city.Walls.Values.Append(city.Solids).Append(city.Scenery.Far).SelectMany(shapes => shapes.GetOutline(0.8f))
+        var open = city.Walls.Values.Append(city.Solids).Append(city.Scenery.Far).Append(city.Scenery.Glass).SelectMany(shapes => shapes.GetOutline(0.8f))
             .SelectMany(line => Enumerable.Range(0, (int)Vector2.Distance(line.From, line.To) + 1).Select(i => Vector2.Lerp(line.From, line.To, i / MathF.Max(1, Vector2.Distance(line.From, line.To)))))
             .Where(place => place.X > low.X && place.Y > low.Y && place.X < high.X && place.Y < high.Y && city.Obstacles.FindWayBack(place, 0.6f) is null)
             // leaves out the two feet of the Bean, which stand inside its closed ring

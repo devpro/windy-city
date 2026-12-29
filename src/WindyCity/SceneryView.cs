@@ -47,7 +47,6 @@ public sealed class SceneryView : IDisposable
             ThingKind.Signal => ("american_traffic_light", ["near"]),
             ThingKind.Hydrant => ("fire_hydrant_low_poly", ["near"]),
             ThingKind.Mailbox => ("us_mailbox", ["near"]),
-            ThingKind.Shelter => ("bus_stop_shelter", ["near"]),
             ThingKind.Bin => ("pbr_street_props_pack_game_ready", ["bin"]),
             ThingKind.Bench => ("pbr_street_props_pack_game_ready", ["bench"]),
             _ => ("pbr_street_props_pack_game_ready", ["dumpster"])

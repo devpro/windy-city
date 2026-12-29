@@ -38,10 +38,21 @@ public sealed class SmallBuildingsTest
             {
                 var (solids, scenery) = (new MeshBuilder(), new Scenery(null));
                 SmallBuildings.Add(solids, scenery, new Building(null, 4.2f, kind == BuildingKind.Platform ? 1 : 0, null, null, ring, kind), new Vector2(13, 30));
-                var cut = new[] { solids, scenery.Far }.SelectMany(shapes => shapes.GetOutline(1.2f).Concat(shapes.GetOutline(1.9f))).ToArray();
+                var cut = new[] { solids, scenery.Far, scenery.Glass }.SelectMany(shapes => shapes.GetOutline(1.2f).Concat(shapes.GetOutline(1.9f))).ToArray();
                 cut.Should().NotBeEmpty($"a {kind} is seen from a car");
                 cut.Should().OnlyContain(line => line.From.X > 8.8f && line.From.X < 17.2f && line.From.Y > 8.8f && line.From.Y < 14.2f, $"a {kind} stays on its place");
             }
         }
+    }
+
+    [Fact]
+    public void Shelter_IsMadeOfGlass()
+    {
+        var (solids, scenery) = (new MeshBuilder(), new Scenery(null));
+        StreetFurniture.AddShelter(solids, scenery, null, Vector2.Zero, Vector2.UnitX, Vector2.UnitY, 0);
+        var back = scenery.Glass.GetOutline(1.2f).Where(line => line.From.Y > 0.7f && line.To.Y > 0.7f).SelectMany(line => new[] { line.From.X, line.To.X }).ToArray();
+        (back.Max() - back.Min()).Should().BeGreaterThan(3, "the whole back is glass");
+        // leaves the side of the road open
+        scenery.Glass.GetOutline(1.2f).Concat(solids.GetOutline(1.2f)).Should().NotContain(line => line.From.Y < 0 && line.To.Y < 0 && MathF.Abs(line.From.X - line.To.X) > 0.3f);
     }
 }

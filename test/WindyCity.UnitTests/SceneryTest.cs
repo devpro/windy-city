@@ -16,7 +16,6 @@ public class SceneryTest
     [InlineData(ThingKind.Mailbox, 1.1f, 1.4f)]
     [InlineData(ThingKind.Bin, 0.8f, 1.1f)]
     [InlineData(ThingKind.Bench, 0.8f, 1.3f)]
-    [InlineData(ThingKind.Shelter, 2.4f, 3)]
     [InlineData(ThingKind.Dumpster, 1.2f, 1.6f)]
     public void Model_HasItsRealHeight(ThingKind kind, float lowest, float highest)
     {

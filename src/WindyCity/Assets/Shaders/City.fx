@@ -822,6 +822,21 @@ float4 DrawCar(CityPixel input) : COLOR0
     return float4(Emit(AddFog(light, input.Place)) * alpha, alpha);
 }
 
+// Draws a pane of clear glass, whose color holds in its last part how much it hides.
+float4 DrawGlass(CityPixel input) : COLOR0
+{
+    float3 eye = normalize(Eye - input.Place);
+    float3 normal = normalize(input.Normal);
+    normal *= dot(normal, eye) < 0 ? -1 : 1;
+    // mirrors on both faces of the pane
+    float mirror = saturate(0.08 + 0.92 * pow(1 - saturate(dot(normal, eye)), 5));
+    float3 body = ToLinear(input.Color.rgb) * (GetAmbient(normal) + SunColor * GetSun(input.Place, normal) * 0.35 + GetNightLight(input.Place, normal));
+    float hidden = input.Color.a * (1 - mirror);
+    float3 light = body * hidden + GetSurroundings(reflect(-eye, normal), 0.05, input.Place) * mirror;
+    float alpha = hidden + mirror;
+    return float4(Emit(AddFog(light / alpha, input.Place)), 1) * alpha;
+}
+
 // Draws a fence of wire. Far away the wires melt into a light veil, because they are thinner than a pixel.
 // Tells how much of a pixel a thin wire fills. A wire thinner than the pixel gets weaker instead of jumping from one pixel to the next.
 float GetWire(float place, float width, float share)
@@ -1012,6 +1027,7 @@ TECHNIQUE(Prop, PlaceCity, DrawProp)
 TECHNIQUE(Car, PlaceCar, DrawCar)
 TECHNIQUE(Person, PlacePerson, DrawPerson)
 TECHNIQUE(PersonDepth, PlacePersonDepth, WriteDepth)
+TECHNIQUE(Glass, PlaceCity, DrawGlass)
 TECHNIQUE(Fence, PlaceCity, DrawFence)
 TECHNIQUE(Leaves, PlaceCity, DrawLeaves)
 TECHNIQUE(Water, PlaceCity, DrawWater)
