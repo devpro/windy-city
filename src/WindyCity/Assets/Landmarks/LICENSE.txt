@@ -1,0 +1,13 @@
+These models are changed: they have fewer triangles and smaller images, and some parts are left out or moved.
+
+Under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+harold_washington_library_center.glb, by BoldlyBuilding: https://sketchfab.com/3d-models/harold-washington-library-center-05c0ac39b61f403ba3693a2a8c6498b7
+kluczynski_federal_building.glb, by BoldlyBuilding: https://sketchfab.com/3d-models/kluczynski-federal-building-f8bfb4cd944c4a64945f8b521813b2ee
+dirksen_united_states_courthouse.glb, by BoldlyBuilding: https://sketchfab.com/3d-models/dirksen-united-states-courthouse-f0f0509efa9f4fe0926c448673f0160d
+park_tower_chicago.glb, by aitortilla01: https://sketchfab.com/3d-models/park-tower-chicago-fa82b5beb9a9427698dafd2c3867ebf9
+equestrian_statue_of_napoleon.glb, by Loïc Norgeot: https://sketchfab.com/3d-models/equestrian-statue-of-napoleon-ad3fe0536f4f40c5a2de5b5649b2e639
+statue_of_demetra.glb, by Angel Cormier: https://sketchfab.com/3d-models/statue-of-demetra-bee70870bf3c4c13aeac8c7a019684e7
+cta_5000.glb, by Leafia dev.: https://sketchfab.com/3d-models/cta-5000-b9befda301b84487a5312ee51fdf8dae
+
+Under CC-BY-NC 4.0, so never for sale: https://creativecommons.org/licenses/by-nc/4.0/
+chicago_lions_art_institute.glb, by John Helman: https://sketchfab.com/3d-models/chicago-lions-art-institute-9cabcad7ba594d6b8016b31e8eb0ca92

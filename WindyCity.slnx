@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="AGENTS.md" />
+    <File Path="CONTRIBUTING.md" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="CREDITS.md" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/WindyCity/WindyCity.csproj" />
+    <Project Path="src/SampleKit/SampleKit.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/WindyCity.UnitTests/WindyCity.UnitTests.csproj" />
+    <Project Path="test/SampleKit.UnitTests/SampleKit.UnitTests.csproj" />
+  </Folder>
+</Solution>
